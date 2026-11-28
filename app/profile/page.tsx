@@ -2,7 +2,7 @@
 
 import { WalletOffers } from "../components/offers-panel";
 
-import { Sparkles, Wallet, TrendingUp, Activity, Gift, ExternalLink, ImageIcon, ArrowUpRight, Mail, Bell, Search } from "lucide-react";
+import { Sparkles, Wallet, TrendingUp, Activity, Gift, ExternalLink, ImageIcon, ArrowUpRight, Mail, Bell, Search, Copy, Grid2X2, LayoutGrid, SlidersHorizontal } from "lucide-react";
 import { useAccount, useChainId } from "wagmi";
 import { ConnectButton } from "@rainbow-me/rainbowkit";
 import { useState, useEffect } from "react";
@@ -105,6 +105,10 @@ export default function ProfilePage() {
   const [activeTab, setActiveTab] = useState<"portfolio" | "listings" | "offers" | "created" | "activity" | "notifications">("portfolio");
   const [statusFilter, setStatusFilter] = useState<"all" | "listed" | "not-listed">("all");
   const [nftQuery,setNftQuery]=useState("");
+  const [density,setDensity]=useState<"compact"|"comfortable">("compact");
+  const [profileFilters,setProfileFilters]=useState(true);
+  const [copyStatus,setCopyStatus]=useState("");
+  const [collectionFilter,setCollectionFilter]=useState("all");
   const [missingContract,setMissingContract]=useState("");
   const [missingTokenId,setMissingTokenId]=useState("");
   const [missingNftError,setMissingNftError]=useState("");
@@ -303,7 +307,9 @@ export default function ProfilePage() {
     return()=>{active=false;window.clearInterval(timer);window.removeEventListener("focus",onFocus);unsubscribe();};
   },[address,selectedChain,walletChainId,networkSelectionReady]);
 
+  const profileCollections=Array.from(new Map(walletNfts.map(nft=>[`${nft.chainId}:${nft.contractAddress.toLowerCase()}`,{key:`${nft.chainId}:${nft.contractAddress.toLowerCase()}`,name:nft.collection||`${nft.contractAddress.slice(0,6)}…${nft.contractAddress.slice(-4)}`}])).values());
   const filteredNfts = walletNfts.filter(nft => {
+    if(collectionFilter!=="all"&&`${nft.chainId}:${nft.contractAddress.toLowerCase()}`!==collectionFilter)return false;
     if(!matchesNftQuery(nftQuery,[nft.name,nft.collection,nft.contractAddress,nft.tokenId,getMarketplaceChain(nft.chainId??109).name]))return false;
     const isListed = listings.some(l => 
       l.chainId === nft.chainId &&
@@ -341,13 +347,13 @@ export default function ProfilePage() {
 
   if (!address) {
     return (
-      <main className="royal-page">
+      <main className="royal-page aura-profile-page aura-profile-disconnected"><div className="aura-profile-cover" aria-hidden="true"/>
         <section className="royal-page-hero">
           <div className="royal-badge">
             <Wallet size={16} />
             <span>Profile</span>
           </div>
-          <h1>Your Royal Profile</h1>
+          <h1>Your collection starts here.</h1>
           <p>Connect your wallet to view your profile and manage your NFTs.</p>
         </section>
 
@@ -371,18 +377,14 @@ export default function ProfilePage() {
   }
 
   return (
-    <main className="royal-page">
+    <main className={`royal-page aura-profile-page profile-density-${density}`}><div className="aura-profile-cover" aria-hidden="true"><span>AURA · YOUR WORLD OF ART</span></div>
       <section className="royal-profile-header">
         <div className="royal-profile-info">
-          <div className="royal-wallet-address">
-            <Wallet size={20} />
-            <span>{address.slice(0, 6)}…{address.slice(-4)}</span>
-          </div>
-          <Link href="/wallet" className="hoj-profile-withdraw-link">View withdrawable balance <ArrowUpRight size={15}/></Link>
-          <div className="royal-portfolio-value">
-            <span>Wallet status</span>
-            <strong>Connected</strong>
-          </div>
+          <div className="aura-profile-avatar"><img src="/gallery/aura-mark.webp" alt="AURA collector avatar"/></div>
+          <div className="aura-profile-identity"><span className="aura-profile-eyebrow">YOUR PROFILE</span><h1>My collection</h1>
+          <button className="aura-profile-address" onClick={async()=>{try{await navigator.clipboard.writeText(address);setCopyStatus("Address copied");}catch{setCopyStatus("Could not copy. Your address: "+address);}}} aria-label="Copy wallet address"><Wallet size={14}/>{address.slice(0,6)}…{address.slice(-4)}<Copy size={13}/></button><span role="status" className="aura-copy-status">{copyStatus}</span>
+          <p>The art you collect. The stories you keep.</p></div>
+          <Link href="/wallet" className="hoj-profile-withdraw-link">Wallet & proceeds <ArrowUpRight size={15}/></Link>
         </div>
         <div className="royal-profile-stats">
           <div>
@@ -405,7 +407,7 @@ export default function ProfilePage() {
           className={activeTab === "portfolio" ? "active" : ""} 
           onClick={() => setActiveTab("portfolio")}
         >
-          Portfolio
+          Collected
         </button>
         <button 
           className={activeTab === "listings" ? "active" : ""} 
@@ -439,12 +441,18 @@ export default function ProfilePage() {
         </button>
       </section>
 
-      <section className="royal-profile-filters">
+      <div className="aura-profile-toolbar"><button type="button" onClick={()=>setProfileFilters(open=>!open)} aria-expanded={profileFilters} aria-controls="aura-profile-filters"><SlidersHorizontal size={16}/> Filters</button>
+        <span>{activeTab==="portfolio"?`${filteredNfts.length} items loaded`:activeTab==="listings"?`${matchingListings.length} listings`:"Your wallet activity"}</span>
+        {activeTab==="portfolio"&&<div className="aura-density-control" role="group" aria-label="Artwork size"><button aria-pressed={density==="comfortable"} aria-label="Larger cards" onClick={()=>setDensity("comfortable")}><Grid2X2 size={17}/></button><button aria-pressed={density==="compact"} aria-label="Compact cards" onClick={()=>setDensity("compact")}><LayoutGrid size={17}/></button></div>}
+      </div>
+      <div className={`aura-profile-browser ${profileFilters?"filters-open":""}`}>
+      <section id="aura-profile-filters" className="royal-profile-filters" aria-label="Filter your collection">
+        <div className="aura-profile-filter-heading"><h2>Filters</h2><button onClick={()=>{setNftQuery("");setStatusFilter("all");setCollectionFilter("all");}}>Clear</button></div>
         <div className="royal-filter-group">
           <span>Holdings network</span>
           <select 
             value={selectedChain} 
-            onChange={(e) => chooseNetwork(e.target.value)}
+            onChange={(e) => {setCollectionFilter("all");chooseNetwork(e.target.value);}}
           >
             <option value="pick">Pick one</option>
             <option value="wallet">Wallet network</option>
@@ -469,6 +477,7 @@ export default function ProfilePage() {
           <Search size={17} aria-hidden="true"/>
           <input type="search" value={nftQuery} onChange={event=>setNftQuery(event.target.value)} aria-label="Search your NFTs" placeholder="Search your NFTs"/>
         </label>}
+        {activeTab==="portfolio"&&<label className="royal-filter-group"><span>Collection</span><select value={collectionFilter} onChange={event=>setCollectionFilter(event.target.value)}><option value="all">All collections</option>{profileCollections.map(collection=><option key={collection.key} value={collection.key}>{collection.name}</option>)}</select></label>}
       </section>
 
       <section className="royal-profile-content">
@@ -728,6 +737,7 @@ export default function ProfilePage() {
           </>
         )}
       </section>
+      </div>
       {bulkSelection&&selectedItems.length>0&&(selectedEdition?<ProfileEditionListingFlow key={`${bulkSelection.chainId}:${bulkSelection.collection.toLowerCase()}:edition`} chainId={bulkSelection.chainId} collection={bulkSelection.collection} items={selectedItems} onRemove={tokenId=>setBulkSelection(current=>{const remaining=current?.tokenIds.filter(id=>id!==tokenId)??[];return current&&remaining.length?{...current,tokenIds:remaining}:null;})} onClear={()=>setBulkSelection(null)}/>:<ProfileListingFlow key={`${bulkSelection.chainId}:${bulkSelection.collection.toLowerCase()}`} chainId={bulkSelection.chainId} collection={bulkSelection.collection} items={selectedItems} onRemove={tokenId=>setBulkSelection(current=>{const remaining=current?.tokenIds.filter(id=>id!==tokenId)??[];return current&&remaining.length?{...current,tokenIds:remaining}:null;})} onClear={()=>setBulkSelection(null)}/>)}
     </main>
   );
