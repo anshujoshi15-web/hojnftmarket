@@ -1,5 +1,6 @@
 "use client";
 
+import { siteName, siteUrl } from "@/lib/aura-discovery";
 import { ConnectButton } from "@rainbow-me/rainbowkit";
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronDown, Copy, ExternalLink, Heart, ImageIcon, RefreshCw, Share2, ShieldCheck, ShoppingCart, Tag, Wallet, TrendingUp, Activity, Layers, History, Info, Plus, X } from "lucide-react";
 import Link from "next/link";
@@ -255,14 +256,35 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
   }
 
   async function copyContract(){await navigator.clipboard.writeText(contract);setCopied(true);window.setTimeout(()=>setCopied(false),1400);}
-  async function share(){
-    const data={title:nft?.name??`Token #${tokenId}`,text:`View ${nft?.name??`Token #${tokenId}`} on The House of Joshi NFT Marketplace`,url:window.location.href};
-    if(navigator.share)await navigator.share(data);else{await navigator.clipboard.writeText(window.location.href);setStatus("NFT link copied.");}
+  const shareUrl=siteUrl(`/nft/${chainId}/${encodeURIComponent(contract)}/${encodeURIComponent(tokenId)}${legacy?"?legacy=1":""}`);
+
+  async function copyShareLink(){
+    try{
+      await navigator.clipboard.writeText(shareUrl);
+      setStatus("NFT link copied.");
+    }catch{
+      setStatus("Could not copy the NFT link.");
+    }
+    setShareOpen(false);
   }
+
+  async function share(){
+    setShareOpen(false);
+    if(!navigator.share){await copyShareLink();return;}
+    try{
+      await navigator.share({url:shareUrl});
+    }catch(error){
+      if(!(error instanceof DOMException && error.name==="AbortError"))await copyShareLink();
+    }
+  }
+
   function socialShare(service:"x"|"facebook"|"telegram"){
-    const text=encodeURIComponent(`${nft?.name??`Token #${tokenId}`} · The House of Joshi NFT Marketplace`);
-    const url=encodeURIComponent(window.location.href);
-    const targets={x:`https://twitter.com/intent/tweet?text=${text}&url=${url}`,facebook:`https://www.facebook.com/sharer/sharer.php?u=${url}`,telegram:`https://t.me/share/url?url=${url}&text=${text}`};
+    const text=`${nft?.name??`Token #${tokenId}`} · ${siteName}`;
+    const targets={
+      x:`https://x.com/intent/tweet?${new URLSearchParams({text,url:shareUrl})}`,
+      facebook:`https://www.facebook.com/sharer/sharer.php?${new URLSearchParams({u:shareUrl})}`,
+      telegram:`https://t.me/share/url?${new URLSearchParams({url:shareUrl,text})}`,
+    };
     window.open(targets[service],"_blank","noopener,noreferrer");
     setShareOpen(false);
   }
@@ -294,11 +316,11 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
             <Share2 size={16}/>
           </button>
           {shareOpen&&<div className="nft-share-menu" role="menu">
-            <button onClick={()=>{void share();setShareOpen(false);}} role="menuitem"><Share2 size={14}/> Device share</button>
+            <button onClick={()=>void share()} role="menuitem"><Share2 size={14}/> Device share</button>
             <button onClick={()=>socialShare("x")} role="menuitem"><b>𝕏</b> Share on X</button>
             <button onClick={()=>socialShare("facebook")} role="menuitem"><b>f</b> Facebook</button>
             <button onClick={()=>socialShare("telegram")} role="menuitem"><b>↗</b> Telegram</button>
-            <button onClick={async()=>{await navigator.clipboard.writeText(window.location.href);setStatus("NFT link copied.");setShareOpen(false);}} role="menuitem"><Copy size={14}/> Copy link</button>
+            <button onClick={()=>void copyShareLink()} role="menuitem"><Copy size={14}/> Copy link</button>
           </div>}
         </div>
         <button className={favorite.favorite?"active":""} onClick={favorite.toggle} aria-label={favorite.favorite?"Remove from favorites":"Add to favorites"} title={favorite.favorite?"Remove from favorites":"Add to favorites"}>
