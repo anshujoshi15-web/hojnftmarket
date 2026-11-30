@@ -22,6 +22,10 @@ contract NFTMarketplaceV4 is NFTMarketplace {
 
     /// @dev Also updates the seller's existing listing atomically.
     function listEdition(address nftAddress, uint256 tokenId, uint256 quantity, uint256 unitPrice) external {
+        _listEdition(nftAddress, tokenId, quantity, unitPrice);
+    }
+
+    function _listEdition(address nftAddress, uint256 tokenId, uint256 quantity, uint256 unitPrice) internal {
         if (!IERC165(nftAddress).supportsInterface(type(IERC1155).interfaceId)) revert UnsupportedToken();
         if (quantity == 0 || IERC1155(nftAddress).balanceOf(msg.sender, tokenId) < quantity) revert InvalidQuantity();
         if (unitPrice == 0) revert PriceMustBeAboveZero();

@@ -18,6 +18,7 @@ export const marketplaceAbi = parseAbi([
   "function batchList(address nftAddress, uint256[] tokenIds, uint256[] prices)",
   "function cancelListing(address nftAddress, uint256 tokenId)",
   "function updateListing(address nftAddress, uint256 tokenId, uint256 price)",
+  "function batchListEditions(address nftAddress, uint256[] tokenIds, uint256[] quantities, uint256[] unitPrices)",
   "function listEdition(address nftAddress, uint256 tokenId, uint256 quantity, uint256 unitPrice)",
   "function cancelEdition(address nftAddress, uint256 tokenId)",
   "function buyEdition(address nftAddress, uint256 tokenId, address seller, uint256 quantity, uint256 expectedUnitPrice) payable",
