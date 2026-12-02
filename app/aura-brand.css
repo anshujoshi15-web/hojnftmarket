@@ -1385,3 +1385,25 @@ body :is(main, .court-topbar) :is(input, select, textarea) {
 .aura-learn li { margin-block: 10px; }
 .aura-learn-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 16px; margin-block: 24px; }
 .aura-learn-grid article { border: 1px solid #c5a15c55; border-radius: 10px; background: #14120e; padding: 20px; }
+
+.aura-item-back { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-bottom: 8px; color: #e6c478; }
+.royal-nft-page.aura-item-page .royal-nft-stage { max-width: 1320px; margin-inline: auto; }
+.royal-nft-page.aura-item-page .royal-nft-split { grid-template-columns: minmax(0, 55fr) minmax(0, 45fr); gap: clamp(16px, 3vw, 36px); border: 0; overflow: visible; padding-block: 16px; }
+.royal-nft-page.aura-item-page .royal-nft-nav { border-radius: 10px; }
+.royal-nft-page.aura-item-page .royal-nft-split .royal-nft-media { min-width: 0; border: 0; padding: 0; }
+.royal-nft-page.aura-item-page .royal-nft-split .royal-nft-art { width: 100%; border: 1px solid #c5a15c40; border-radius: 12px; max-height: 680px; }
+.aura-item-page .royal-nft-header h1 { font-size: clamp(26px, 4vw, 46px); overflow-wrap: anywhere; }
+.aura-item-page .royal-collection-link { display: inline-flex; align-items: center; gap: 6px; color: #e6c478; }
+.royal-nft-page.aura-item-page .royal-nft-details { padding: clamp(16px, 2.5vw, 28px); background: #11100e; border: 1px solid #c5a15c40; border-radius: 12px; }
+.royal-nft-page.aura-item-page .royal-nft-action-section { margin-top: 20px; }
+.aura-item-page .royal-nft-actions :is(button,a) { min-height: 44px; }
+.aura-item-insights { margin-top: 12px; min-width: 0; }
+.aura-item-page .royal-nft-tabs { position: static; margin-top: 16px; }
+@media (min-width: 801px) {
+  .royal-nft-page.aura-item-page .royal-nft-split { display: grid; align-items: start; }
+}
+@media (max-width: 800px) {
+  .royal-nft-page.aura-item-page .royal-nft-split { display: flex; flex-direction: column; }
+  .royal-nft-page.aura-item-page .royal-nft-split .royal-nft-art { max-height: 58svh; }
+  .aura-item-page .royal-nft-media-info { flex-wrap: wrap; }
+}

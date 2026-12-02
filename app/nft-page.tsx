@@ -282,9 +282,10 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
     }catch{setStatus("Your browser could not save the cart. Please try Buy now instead.");}
   }
 
-  return <main className="royal-nft-page">
+  return <main className="royal-nft-page aura-item-page">
     <div className="royal-nft-stage">
-    <nav className="royal-nft-nav">
+    <Link href={returnHref} className="aura-item-back"><ArrowLeft size={16} aria-hidden="true"/> {returnTo === "/profile" ? "Back to profile" : "Back to browsing"}</Link>
+    <nav className="royal-nft-nav" aria-label="NFT gallery and actions">
       <div className="royal-nft-gallery-nav">
         {previousItem?<Link href={galleryHref(previousItem.tokenId)} className="royal-nft-gallery-back" aria-label="Previous NFT in your wallet" title="Previous NFT"><ArrowLeft size={18}/></Link>:<button type="button" className="royal-nft-gallery-back" aria-label="Previous NFT in your wallet" disabled><ArrowLeft size={18}/></button>}
         <div ref={thumbnailStripRef} className="royal-nft-thumbnails" aria-label={`NFTs from this collection in your connected wallet on ${chain.name}`}>
@@ -333,12 +334,13 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
       <div className="royal-nft-details">
         <div className="royal-nft-header">
           <h1>{nft?.name??`Token ${displayTokenId}`}</h1>
-          <span className="royal-collection-link">{nft?.collection??short(contract)}</span>
+          <Link className="royal-collection-link" href={`/collection/${marketChainId}/${contract}`}>{nft?.collection??short(contract)} <ArrowUpRight size={14} aria-hidden="true"/></Link>
         </div>
 
         <div className="royal-nft-badges">
           <span className="royal-badge">{isEdition?"ERC-1155":"ERC-721"}</span>
           <span className="royal-badge">{chain.name}</span>
+          <span className="royal-badge" title={tokenId}>Token {displayTokenId}</span>
         </div>
 
         <div className="royal-nft-owner">
@@ -347,23 +349,6 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
         </div>
 
         {isEdition&&<div className="royal-nft-edition-supply"><span>EDITIONS MINTED</span><strong>{editionSupply===undefined?"Unavailable":editionSupply.toLocaleString()}</strong></div>}
-
-        {nft?.description&&<p className="royal-nft-intro">{nft.description}</p>}
-
-        <div className="royal-nft-market-info">
-          <div className="royal-market-stat">
-            <span>Last Sale</span>
-            <strong>{lastSale?.price?<>{formatEther(BigInt(lastSale.price))} {chain.currency}<UsdEstimate wei={lastSale.price} currency={chain.currency}/></>:"—"}</strong>
-          </div>
-          <div className="royal-market-stat">
-            <span>{completeFloor?"Marketplace Floor":"Observed Listing Low"}</span>
-            <strong>{collectionFloor?<>{collectionFloor} {chain.currency}{collectionFloorWei!==null&&<UsdEstimate wei={collectionFloorWei} currency={chain.currency}/>}</>:"—"}</strong>
-          </div>
-          <div className="royal-market-stat">
-            <span>Traits</span>
-            <strong>{nft?.traits?.length??"—"}</strong>
-          </div>
-        </div>
 
         {!marketplaceLive?<div className="royal-nft-action-section"><div className="royal-not-listed"><span>MARKETPLACE STATUS</span><strong>Coming soon on {chain.name}</strong></div><p>You can view this NFT, but HOJ listing, buying, and offers are not yet available on this network.</p></div>:indexer?.stale?<div className="royal-nft-action-section"><p role="status">{indexer.syncError}</p><button type="button" onClick={refreshTrading}>Refresh live trading</button></div>:isEdition?<EditionTrading chainId={marketChainId} market={marketplaceAddress} nft={nftAddress} tokenId={parsedTokenId} listings={indexer?.listings.filter(item=>item.nftAddress.toLowerCase()===contract.toLowerCase()&&item.tokenId===tokenId)??[]} offers={indexer?.offers?.filter(item=>item.nftAddress.toLowerCase()===contract.toLowerCase()&&item.tokenId===tokenId)??[]} collectionFloorWei={collectionFloorWei} completeFloor={completeFloor} onChanged={refreshTrading}/>:<div className="royal-nft-action-section">
           {listing?<>
@@ -397,6 +382,24 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
           </>}
         </div>}
       </div>
+    </div>
+    </div>
+
+    <div className="aura-item-insights">
+        <div className="royal-nft-market-info">
+          <div className="royal-market-stat">
+            <span>Last Sale</span>
+            <strong>{lastSale?.price?<>{formatEther(BigInt(lastSale.price))} {chain.currency}<UsdEstimate wei={lastSale.price} currency={chain.currency}/></>:"—"}</strong>
+          </div>
+          <div className="royal-market-stat">
+            <span>{completeFloor?"Marketplace Floor":"Observed Listing Low"}</span>
+            <strong>{collectionFloor?<>{collectionFloor} {chain.currency}{collectionFloorWei!==null&&<UsdEstimate wei={collectionFloorWei} currency={chain.currency}/>}</>:"—"}</strong>
+          </div>
+          <div className="royal-market-stat">
+            <span>Traits</span>
+            <strong>{nft?.traits?.length??"—"}</strong>
+          </div>
+        </div>
 
     <section className="royal-nft-tabs">
       <button className={activeTab==="details"?"active":""} onClick={()=>setActiveTab("details")}>
@@ -498,7 +501,6 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
         {walletCollectionMessage&&<p>{walletCollectionMessage}</p>}
       </div>
     </details>}
-    </div>
     </div>
     </div>
 
