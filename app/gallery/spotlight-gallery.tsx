@@ -8,11 +8,10 @@ import { siteOrigin } from "@/lib/aura-discovery";
 
 const chainId = 137;
 const network = "Polygon";
-const galleryUrl = `${siteOrigin}/gallery`;
 
 const murMeow = { name: "MurMeow", contract: "0x9c75c7a017dafd3630e067f88f2be28e735e46bc" };
 const murMeowUnique = { name: "MurMeow Unique", contract: "0xc80989609ef4ad25e918970d331aed7b5a10f9c4" };
-const works = [
+const murMeowWorks = [
   {
     collection: murMeowUnique,
     number: "1375",
@@ -52,7 +51,23 @@ const works = [
   href: `/nft/${chainId}/${work.collection.contract}/${work.tokenId}`,
 }));
 
-function GalleryArtwork({ work, selected, fullSize = false }: { work: (typeof works)[number]; selected: boolean; fullSize?: boolean }) {
+const metaOracles = { name: "MetaOracles", contract: "0xf082c7f100281da1008893872186da487d6b41b0" };
+const metaOraclesWorks = ["0", "1", "2", "3"].map(tokenId => {
+  const query = new URLSearchParams({ chainId: String(chainId), contract: metaOracles.contract, tokenId });
+  return {
+    collection: metaOracles,
+    number: tokenId,
+    tokenId,
+    traits: [],
+    title: `MetaOracles #${tokenId}`,
+    alt: `MetaOracles artwork #${tokenId}`,
+    story: `Token #${tokenId} from the MetaOracles collection on Polygon.`,
+    image: `/api/nft-image?${query}`,
+    href: `/nft/${chainId}/${metaOracles.contract}/${tokenId}`,
+  };
+});
+
+function GalleryArtwork({ work, selected, fullSize = false }: { work: (typeof murMeowWorks)[number]; selected: boolean; fullSize?: boolean }) {
   const [unavailable, setUnavailable] = useState(false);
 
   return unavailable ? <span className="spotlight-art-unavailable">Artwork unavailable</span> : (
@@ -61,7 +76,9 @@ function GalleryArtwork({ work, selected, fullSize = false }: { work: (typeof wo
   );
 }
 
-export default function SpotlightGallery() {
+export default function SpotlightGallery({ archive = false }: { archive?: boolean }) {
+  const works = archive ? murMeowWorks : metaOraclesWorks;
+  const galleryUrl = `${siteOrigin}/gallery${archive ? "/murmeow" : ""}`;
   const [turn, setTurn] = useState(0);
   const [zoomed, setZoomed] = useState(false);
   const [tour, setTour] = useState<"idle" | "playing" | "paused">("idle");
@@ -87,14 +104,14 @@ export default function SpotlightGallery() {
     }
     const frame = requestAnimationFrame(() => {
       openLinkedArtwork();
-      if (location.hash.startsWith("#artwork-")) welcome.current?.showModal();
+      if (!archive) welcome.current?.showModal();
     });
     window.addEventListener("hashchange", openLinkedArtwork);
     return () => {
       cancelAnimationFrame(frame);
       window.removeEventListener("hashchange", openLinkedArtwork);
     };
-  }, []);
+  }, [archive, works]);
 
   useEffect(() => {
     if (tour !== "playing") return;
@@ -377,22 +394,21 @@ export default function SpotlightGallery() {
       <section className="spotlight-artist" aria-labelledby="spotlight-artist-name">
         <div className="spotlight-artist-portrait"><GalleryArtwork work={works[0]} selected /></div>
         <div>
-          <h2 id="spotlight-artist-name">Nastya</h2>
-          <p>Nastya brings a playful eye for color and character to each portrait. A leafy crown, a pair of sunglasses, or a flash of tiger stripes can give a face a completely different mood. Her MurMeow and MurMeow Unique collections are showcased here with four works listed on AURA on Polygon.</p>
-          <p>
-            Browse both collections on AURA{" "}
-            <Link href={`/collection/${chainId}/${murMeow.contract}`}>MurMeow</Link>
-            {" · "}
-            <Link href={`/collection/${chainId}/${murMeowUnique.contract}`}>MurMeow Unique</Link>
-          </p>
+          <h2 id="spotlight-artist-name">{archive ? "Nastya" : "MetaOracles"}</h2>
+          {archive ? <>
+            <p>Four portraits from Nastya’s MurMeow and MurMeow Unique collections on Polygon.</p>
+            <p><Link href={`/collection/${chainId}/${murMeow.contract}`}>MurMeow</Link>{" · "}<Link href={`/collection/${chainId}/${murMeowUnique.contract}`}>MurMeow Unique</Link></p>
+          </> : <>
+            <p>Explore four works from the MetaOracles collection on Polygon. Open each NFT to see its details and current availability.</p>
+            <p><Link href="/gallery/metaoracles">Browse the full exhibition →</Link></p>
+          </>}
         </div>
       </section>
       <dialog className="spotlight-welcome" ref={welcome} aria-labelledby="spotlight-welcome-title">
         <div className="spotlight-welcome-card">
           <p className="spotlight-welcome-kicker">A note from AURA by Joshi</p>
           <h2 id="spotlight-welcome-title">Welcome to AURA Gallery</h2>
-          <p>We’re glad you’re here. You can feel Nastya’s creative energy in the way each character comes to life. A flower crown feels dreamy, tiger stripes feel bold, and a pair of sunglasses can change the whole mood.</p>
-          <p>Take your time and follow whatever catches your eye. We hope Nastya’s work leaves you smiling and curious about what you might make or try next.</p>
+          <p>{archive ? "Take your time with Nastya’s portraits and follow whatever catches your eye." : "Step inside the MetaOracles exhibition. Turn the room to see each work, or start the guided tour."}</p>
           <form method="dialog"><button type="submit" autoFocus>Enter gallery <ArrowUpRight size={16} aria-hidden="true" /></button></form>
         </div>
       </dialog>

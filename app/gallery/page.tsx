@@ -3,7 +3,7 @@ import Link from "next/link";
 import SpotlightGallery from "./spotlight-gallery";
 
 const title = "Artist Spotlight · AURA by Joshi";
-const description = "Explore featured NFT artworks and collections in AURA’s 3D gallery.";
+const description = "Explore MetaOracles in AURA’s 3D gallery on Polygon.";
 const shareImage = { url: "/aura-marketplace-share.png", width: 1200, height: 630, alt: "AURA Multichain NFT Marketplace" };
 
 export const metadata: Metadata = {
@@ -15,6 +15,7 @@ export const metadata: Metadata = {
 
 export default function GalleryPage() {
   return <>
+    <SpotlightGallery />
     <section className="aura-learn aura-exhibition-index" aria-labelledby="aura-exhibitions">
       <h2 id="aura-exhibitions">Exhibitions</h2>
       <div className="aura-guide-grid">
@@ -24,10 +25,9 @@ export default function GalleryPage() {
         </div></article>
         <article className="aura-guide-card"><div className="aura-guide-card-copy">
           <h3>Nastya’s MurMeow</h3><p>Past spotlight · 3D gallery</p>
-          <Link href="#murmeow-gallery">Enter the gallery →</Link>
+          <Link href="/gallery/murmeow">Enter the gallery →</Link>
         </div></article>
       </div>
     </section>
-    <div id="murmeow-gallery"><SpotlightGallery /></div>
   </>;
 }

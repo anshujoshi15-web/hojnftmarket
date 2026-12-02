@@ -261,10 +261,6 @@ export default function Home({ children }: { children?: import("react").ReactNod
       </section>
 
       <AstralsDiscoverDrop />
-      <div className="discover-gallery-link">
-        <div><small>IN THE GALLERY</small><h2>The creative world of Nastya</h2><p>Step inside MurMeow: playful characters, vivid colour, and a little unexpected magic.</p></div><Link href="/gallery" className="royal-view-all">Explore the exhibition <ArrowUpRight size={16} aria-hidden="true" /></Link>
-      </div>
-
       <section className="discover-listings" aria-labelledby="available-nfts">
         <div className="discover-listings-heading">
           <h2 id="available-nfts">Available NFTs</h2>
