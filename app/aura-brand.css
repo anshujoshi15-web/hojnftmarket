@@ -1407,3 +1407,20 @@ body :is(main, .court-topbar) :is(input, select, textarea) {
   .royal-nft-page.aura-item-page .royal-nft-split .royal-nft-art { max-height: 58svh; }
   .aura-item-page .royal-nft-media-info { flex-wrap: wrap; }
 }
+
+.aura-guide-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.aura-guide-heading h2 { margin: 0; font-size: clamp(24px, 3vw, 36px); }
+.aura-guide-heading p { margin: 6px 0 0; }
+.aura-guide-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 24px; }
+.aura-guide-grid article { min-width: 0; }
+.aura-guide-card { display: flex; flex-direction: column; height: 100%; overflow: hidden; border: 1px solid #c5a15c55; border-radius: 12px; background: #14120e; }
+.aura-guide-card:hover { border-color: #e6c478; }
+.aura-guide-card:focus-visible { outline: 2px solid #e6c478; outline-offset: 3px; }
+.aura-guide-card img, .aura-guide-hero { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
+.aura-guide-hero { border-radius: 12px; margin-block: 24px; }
+.aura-guide-card-copy { display: flex; flex-direction: column; flex: 1; padding: 16px; }
+.aura-guide-card-copy strong { font-size: 17px; line-height: 1.35; }
+.aura-guide-card-copy p { font-size: 13px; color: #cfc6b6; margin-block: 8px 14px; }
+.aura-guide-card-copy span { margin-top: auto; font-size: 13px; }
+@media (max-width: 900px) { .aura-guide-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 580px) { .aura-guide-grid { grid-template-columns: minmax(0, 1fr); } }

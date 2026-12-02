@@ -76,3 +76,5 @@ export const nftGuides: NftGuide[] = [
     action: ["/protocol", "See how AURA trading works"],
   },
 ];
+
+export const guideCover = ({ slug }: NftGuide) => `/learn/covers/${slug}.webp`;

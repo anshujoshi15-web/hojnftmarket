@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { siteName, siteUrl } from "@/lib/aura-discovery";
-import { nftGuides } from "@/lib/nft-guides";
+import { guideCover, nftGuides } from "@/lib/nft-guides";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -21,8 +22,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: guide.title,
     description: guide.description,
     alternates: { canonical: url },
-    openGraph: { type: "article", title: guide.title, description: guide.description, url, images: ["/aura-marketplace-share.png"] },
-    twitter: { card: "summary_large_image", title: guide.title, description: guide.description, images: ["/aura-marketplace-share.png"] },
+    openGraph: { type: "article", title: guide.title, description: guide.description, url, images: [guideCover(guide)] },
+    twitter: { card: "summary_large_image", title: guide.title, description: guide.description, images: [guideCover(guide)] },
   };
 }
 
@@ -40,7 +41,7 @@ export default async function GuidePage({ params }: Props) {
     mainEntityOfPage: url,
     author: organization,
     publisher: organization,
-    image: siteUrl("/aura-marketplace-share.png"),
+    image: siteUrl(guideCover(guide)),
   };
 
   return <main className="royal-page aura-learn">
@@ -49,6 +50,7 @@ export default async function GuidePage({ params }: Props) {
     <article>
       <h1>{guide.title}</h1>
       <p>{guide.description}</p>
+      <Image className="aura-guide-hero" src={guideCover(guide)} alt="" width={960} height={540} sizes="(max-width: 900px) 100vw, 960px" preload />
       {guide.sections.map(([heading, body]) => <section key={heading}><h2>{heading}</h2><p>{body}</p></section>)}
       {slug === "erc-20-vs-erc-721-vs-erc-1155" && <section>
         <h2>Read the original standards</h2>
