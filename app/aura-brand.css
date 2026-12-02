@@ -1424,3 +1424,24 @@ body :is(main, .court-topbar) :is(input, select, textarea) {
 .aura-guide-card-copy span { margin-top: auto; font-size: 13px; }
 @media (max-width: 900px) { .aura-guide-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 580px) { .aura-guide-grid { grid-template-columns: minmax(0, 1fr); } }
+
+.aura-watch-alert { flex: 1 0 100%; padding: 12px 0; }
+.aura-watch-alert form { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; }
+.aura-watch-alert label { display: grid; gap: 6px; font-size: 13px; }
+.aura-watch-alert :is(input, button) { min-height: 40px; padding: 6px 10px; border: 1px solid #c5a15c55; border-radius: 6px; background: #14120e; color: #f0e8d9; }
+.aura-watch-alert [aria-live] a { display: block; margin-top: 6px; }
+.aura-exhibit-follow { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-block: 12px; }
+.aura-guide-card img.aura-exhibition-art { aspect-ratio: 1; object-fit: contain; background: #0c0b09; }
+
+.aura-exhibition-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-block: 16px; }
+.aura-exhibition-controls :is(button,select) { min-height: 44px; padding: 8px 12px; border: 1px solid #c5a15c55; border-radius: 8px; background: #14120e; color: #f0e8d9; }
+.aura-exhibition-controls button[aria-pressed="true"] { border-color: #e6c478; color: #e6c478; }
+.aura-exhibition-open { padding: 0; border: 0; background: #0c0b09; cursor: zoom-in; }
+.aura-exhibition-dialog { width: min(1100px, 96vw); max-height: 95dvh; }
+.aura-exhibition-dialog > img { height: min(58dvh, 640px); object-fit: contain; }
+
+.aura-feature-panel { margin-block: 16px; padding: 16px; border: 1px solid #c5a15c44; border-radius: 10px; background: #14120e; }
+.aura-feature-panel summary { cursor: pointer; color: #e6c478; font-weight: 600; }
+.aura-feature-panel li { margin-block: 8px; }
+.aura-feature-panel input { margin: 6px; }
+.aura-feature-panel h3 { overflow-wrap: anywhere; }

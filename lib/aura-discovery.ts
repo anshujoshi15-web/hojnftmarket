@@ -29,6 +29,7 @@ export const publicPages = [
   ["/contact", "Contact", "Get in touch with marketplace support."],
   ["/faq", "FAQ", "Read answers to common marketplace questions."],
   ["/help-centre", "Help Centre", "Find marketplace guides and assistance."],
+  ["/gallery/metaoracles", "MetaOracles Exhibition", "Explore the MetaOracles NFT collection on Polygon."],
   ["/learn", "Learn", "Explore learning resources for collectors."],
   ...nftGuides.map(guide => [`/learn/${guide.slug}`, guide.title, guide.description] as const),
   ["/protocol", "Protocol", "Learn how the marketplace works."],

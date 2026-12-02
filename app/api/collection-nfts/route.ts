@@ -5,7 +5,7 @@ import { env } from "@runtime-env";
 
 export const dynamic = "force-dynamic";
 
-type Instance = { id?: string; image_url?: string | null; metadata?: { name?: string | null; image?: string | null; image_url?: string | null } | null };
+type Instance = { id?: string; image_url?: string | null; metadata?: { name?: string | null; description?: string; attributes?: { trait_type?: string; value?: string | number }[]; image?: string | null; image_url?: string | null } | null };
 
 export async function GET(request: NextRequest) {
   const chainId = Number(request.nextUrl.searchParams.get("chainId"));
@@ -28,6 +28,11 @@ export async function GET(request: NextRequest) {
     const items = (body.items ?? []).filter(item => typeof item.id === "string" && /^\d+$/.test(item.id)).slice(0, 50).map(item => ({
       tokenId: item.id!,
       name: item.metadata?.name ?? `Token #${item.id}`,
+      description: typeof item.metadata?.description === "string" ? item.metadata.description.slice(0, 600) : undefined,
+      traits: Array.isArray(item.metadata?.attributes) ? item.metadata.attributes.flatMap(trait =>
+        typeof trait?.trait_type === "string" && ["string", "number"].includes(typeof trait.value)
+          ? [{ type: trait.trait_type, value: String(trait.value) }] : []
+      ).slice(0, 40) : [],
       imageUrl: `/api/nft-image?${new URLSearchParams({ chainId: String(chainId), contract, tokenId: item.id! })}`,
     }));
     return NextResponse.json({ items });

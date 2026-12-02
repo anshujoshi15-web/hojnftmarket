@@ -452,6 +452,18 @@ export default function ProfilePage() {
         <ul>{proceedsOpen && Object.values(marketplaceChains).filter(chain => chain.marketplaceStatus === "live").map(chain => <ProfileBalance key={chain.id} chainId={chain.id} owner={address}/>)}</ul>
         <Link href="/wallet">Open withdrawals <ArrowUpRight size={14}/></Link>
       </details>
+      <details className="aura-feature-panel">
+        <summary>Seller dashboard</summary>
+        <div className="aura-exhibition-controls">
+          <button onClick={() => setActiveTab("listings")}>{listings.length} listings</button>
+          <button onClick={() => setActiveTab("offers")}>Review offers</button>
+          <Link href="/wallet">Withdrawable balances →</Link>
+        </div>
+        <h3>Recent sales</h3>
+        {activity.some(item => item.eventType === "sold" && item.seller?.toLowerCase() === address.toLowerCase()) ? <ul>{activity.filter(item => item.eventType === "sold" && item.seller?.toLowerCase() === address.toLowerCase()).slice(0, 5).map(item =>
+          <li key={item.id}><a href={transactionUrl(item.chainId, item.transactionHash)} target="_blank" rel="noreferrer">NFT #{item.tokenId} · {getMarketplaceChain(item.chainId).name} · {item.price ? formatEther(BigInt(item.price)) + " " + getMarketplaceChain(item.chainId).currency : "View sale"} ↗</a></li>
+        )}</ul> : <p>No indexed sales for your selected networks.</p>}
+      </details>
       <section className="royal-profile-tabs">
         <button 
           className={activeTab === "portfolio" ? "active" : ""} 

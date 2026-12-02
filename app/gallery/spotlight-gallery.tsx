@@ -9,6 +9,7 @@ import { siteOrigin } from "@/lib/aura-discovery";
 const chainId = 137;
 const network = "Polygon";
 const galleryUrl = `${siteOrigin}/gallery`;
+
 const murMeow = { name: "MurMeow", contract: "0x9c75c7a017dafd3630e067f88f2be28e735e46bc" };
 const murMeowUnique = { name: "MurMeow Unique", contract: "0xc80989609ef4ad25e918970d331aed7b5a10f9c4" };
 const works = [
@@ -86,7 +87,7 @@ export default function SpotlightGallery() {
     }
     const frame = requestAnimationFrame(() => {
       openLinkedArtwork();
-      welcome.current?.showModal();
+      if (location.hash.startsWith("#artwork-")) welcome.current?.showModal();
     });
     window.addEventListener("hashchange", openLinkedArtwork);
     return () => {

@@ -1,5 +1,7 @@
 "use client";
 
+import { saveCartPrice } from "@/lib/cart-price";
+
 import { checkNftPurchase } from "@/lib/check-nft-purchase";
 
 import { PurchaseSummary } from "@/app/components/purchase-summary";
@@ -290,7 +292,8 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
       const saved=JSON.parse(window.localStorage.getItem(key)??"[]") as unknown;
       const ids=Array.isArray(saved)?saved.filter((id):id is string=>typeof id==="string"):[];
       window.localStorage.setItem(key,JSON.stringify([...new Set([...ids,listing.id])]));
-      window.location.assign(`${legacy?"/legacy":"/market"}?chainId=${marketChainId}&cart=1`);
+      saveCartPrice(key, listing.id, listing.price);
+      window.location.assign("/cart");
     }catch{setStatus("Your browser could not save the cart. Please try Buy now instead.");}
   }
 

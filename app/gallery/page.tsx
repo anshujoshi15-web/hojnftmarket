@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import SpotlightGallery from "./spotlight-gallery";
 
 const title = "Artist Spotlight · AURA by Joshi";
@@ -13,5 +14,20 @@ export const metadata: Metadata = {
 };
 
 export default function GalleryPage() {
-  return <SpotlightGallery />;
+  return <>
+    <section className="aura-learn aura-exhibition-index" aria-labelledby="aura-exhibitions">
+      <h2 id="aura-exhibitions">Exhibitions</h2>
+      <div className="aura-guide-grid">
+        <article className="aura-guide-card"><div className="aura-guide-card-copy">
+          <h3>MetaOracles</h3><p>Current exhibition · Polygon</p>
+          <Link href="/gallery/metaoracles">Explore MetaOracles →</Link>
+        </div></article>
+        <article className="aura-guide-card"><div className="aura-guide-card-copy">
+          <h3>Nastya’s MurMeow</h3><p>Past spotlight · 3D gallery</p>
+          <Link href="#murmeow-gallery">Enter the gallery →</Link>
+        </div></article>
+      </div>
+    </section>
+    <div id="murmeow-gallery"><SpotlightGallery /></div>
+  </>;
 }

@@ -1,5 +1,8 @@
 "use client";
 
+import { saveCartPrice, savedCartPrice } from "@/lib/cart-price";
+
+import { saveMarketSearch } from "./components/saved-market-searches";
 import { checkNftPurchase } from "@/lib/check-nft-purchase";
 
 import { marketPriceBounds } from "@/lib/market-browse";
@@ -195,6 +198,7 @@ function useBrowseMetadata(items:Listing[]) {
 }
 
 export function MarketView({data,loading,account,advancedMarketplace,legacy,onBuy,onBatchBuy,onOffer,onCancel,onRetry,onNetworkChange,combined=false}:{combined?:boolean;onNetworkChange?:(chainId:MarketplaceChainId | "all")=>void;data:IndexerData;loading:boolean;account?:`0x${string}`;advancedMarketplace:boolean;legacy:boolean;onBuy:(x:Listing)=>void;onBatchBuy:(items:Listing[])=>void;onOffer:(item:Listing,amount:string)=>void;onCancel:(x:Listing)=>void;onRetry?:()=>void}){
+  const [saveSearchStatus, setSaveSearchStatus] = useState("");
   const[collection,setCollection]=useState("all");
   const[search,setSearch]=useState("");
   const[sort,setSort]=useState<"newest"|"low"|"high">("newest");
@@ -237,6 +241,18 @@ export function MarketView({data,loading,account,advancedMarketplace,legacy,onBu
     try{const saved=JSON.parse(sessionStorage.getItem(`aura-browse:${data.chainId}`)??"null");
       if(saved){setSearch(typeof saved.search==="string"?saved.search:"");setCollection(typeof saved.collection==="string"?saved.collection:"all");setLayout(saved.layout==="list"?"list":"grid");setVisibleCount(Math.max(24,Number(saved.visibleCount)||24));setSort(["newest","low","high"].includes(saved.sort)?saved.sort:"newest");setMinPrice(typeof saved.minPrice==="string"?saved.minPrice:"");setMaxPrice(typeof saved.maxPrice==="string"?saved.maxPrice:"");setBounds(marketPriceBounds(saved.minPrice??"",saved.maxPrice??""));}
     }catch{/* Browsing works without storage. */}
+    const query = new URLSearchParams(window.location.search);
+    if (query.has("savedSearch")) {
+      const min = query.get("min") ?? "";
+      const max = query.get("max") ?? "";
+      setSearch(query.get("q") ?? "");
+      const savedSort = query.get("sort");
+      setSort(savedSort === "low" || savedSort === "high" ? savedSort : "newest");
+      setCollection(query.get("collection") ?? "all");
+      setMinPrice(min);
+      setMaxPrice(max);
+      setBounds(marketPriceBounds(min, max));
+    }
     setFiltersOpen(window.innerWidth>700); setRestored(true);
   },[data.chainId]);
   useEffect(()=>{if(restored)try{sessionStorage.setItem(`aura-browse:${data.chainId}`,JSON.stringify({search,collection,layout,visibleCount,sort,minPrice,maxPrice}));}catch{}},[restored,data.chainId,search,collection,layout,visibleCount,sort,minPrice,maxPrice]);
@@ -281,6 +297,7 @@ export function MarketView({data,loading,account,advancedMarketplace,legacy,onBu
     const ids=combinedCart[key]??[];
     const next=ids.includes(item.id)?ids.filter(id=>id!==item.id):[...ids,item.id];
     try{
+      saveCartPrice(key, item.id, next.includes(item.id) ? item.price : null);
       localStorage.setItem(key,JSON.stringify(next));
       window.dispatchEvent(new Event("hoj-cart-updated"));
     }catch{/* The existing cart is kept when storage is unavailable. */}
@@ -300,9 +317,13 @@ export function MarketView({data,loading,account,advancedMarketplace,legacy,onBu
     const observer=new IntersectionObserver(entries=>{if(entries[0].isIntersecting)setVisibleCount(count=>Math.min(count+24,shown.length));},{rootMargin:"240px"});
     observer.observe(node);return()=>observer.disconnect();
   },[visibleCount,shown.length]);
-  const cart=data.listings.filter(item=>item.tokenType!=="ERC-1155"&&cartIds.includes(item.id));
+  const cart = data.listings.filter(item => {
+    if (item.tokenType === "ERC-1155" || !cartIds.includes(item.id)) return false;
+    const saved = savedCartPrice(`hoj-market-cart:${data.chainId}${legacy ? ":legacy" : ""}`, item.id);
+    return saved === null || saved === item.price;
+  });
   const cartTotal=cart.reduce((total,item)=>total+BigInt(item.price),0n);
-  function toggleCart(item:Listing){setCartIds(current=>{const next=current.includes(item.id)?current.filter(id=>id!==item.id):[...current,item.id];try{window.localStorage.setItem(`hoj-market-cart:${data.chainId}${legacy?":legacy":""}`,JSON.stringify(next));window.dispatchEvent(new Event("hoj-cart-updated"));}catch{/* Cart remains available for this visit. */}return next;});}
+  function toggleCart(item:Listing){setCartIds(current=>{const next=current.includes(item.id)?current.filter(id=>id!==item.id):[...current,item.id];try{const key = `hoj-market-cart:${data.chainId}${legacy?":legacy":""}`;saveCartPrice(key,item.id,next.includes(item.id)?item.price:null);window.localStorage.setItem(key,JSON.stringify(next));window.dispatchEvent(new Event("hoj-cart-updated"));}catch{/* Cart remains available for this visit. */}return next;});}
   return <>
     <section className="market-toolbar">
       <div className="market-heading"><h1>{legacy?"Earlier marketplace":"Market"}</h1><p>Browse NFTs listed for sale across supported networks.</p></div>
@@ -323,7 +344,21 @@ export function MarketView({data,loading,account,advancedMarketplace,legacy,onBu
       {!allNetworks&&<label className="sort-control"><span>Sort by</span><select value={sort} onChange={event=>setSort(event.target.value as "newest"|"low"|"high")} aria-label="Sort NFTs"><option value="newest">Recently listed</option><option value="low">Price: low to high</option><option value="high">Price: high to low</option></select><ChevronDown size={14}/></label>}
       {combined?<Link href="/cart" className="market-cart-button" aria-label="Open cart"><ShoppingCart size={17}/></Link>:<button className={`market-cart-button ${cart.length?"has-items":""}`} onClick={()=>setCartOpen(true)} aria-label={`Open cart with ${cart.length} items`}><ShoppingCart size={17}/><span>Cart</span><b>{cart.length}</b></button>}
     </section>
-      <span className="market-result-count" role="status">{shown.length.toLocaleString()} items</span>
+      {combined && <div className="aura-exhibition-controls">
+      <button onClick={() => {
+        const params = new URLSearchParams({savedSearch: "1", q: search, collection, sort});
+        if (!allNetworks) {
+          params.set("chainId", String(data.chainId));
+          if (bounds.min !== undefined) params.set("min", formatEther(bounds.min));
+          if (bounds.max !== undefined) params.set("max", formatEther(bounds.max));
+        }
+        const label = [search || (collection !== "all" ? collectionName(collection) : "NFT listings"), data.chain, bounds.max !== undefined && !allNetworks ? `up to ${formatEther(bounds.max)} ${data.currency}` : ""].filter(Boolean).join(" · ");
+        try { saveMarketSearch({href: `/market?${params}`, label}); setSaveSearchStatus("Search saved."); }
+        catch { setSaveSearchStatus("This browser couldn’t save your search."); }
+      }}>Save search</button>
+      <span role="status">{saveSearchStatus}</span>
+    </div>}
+    <span className="market-result-count" role="status">{shown.length.toLocaleString()} items</span>
     <div className="market-filter-chips" aria-label="Active filters">
       {search&&<button onClick={()=>setSearch("")}>Search: {search} ×</button>}
       {collection!=="all"&&<button onClick={()=>setCollection("all")}>{collectionName(collection)} ×</button>}
@@ -368,6 +403,7 @@ export function MarketView({data,loading,account,advancedMarketplace,legacy,onBu
         </div><div ref={moreRef}/>{shown.length>visibleCount&&<button type="button" className="royal-view-all" onClick={()=>setVisibleCount(count=>count+24)}>Show more NFTs ({visibleCount} of {shown.length})</button>}</>:<div className="market-no-results"><Search size={24}/><h2>{loading?"Loading listings…":data.syncError&&!data.listings.length?"Listings could not be fully loaded":data.configured?data.listings.length?"No matching NFTs":"No active listings on this network":getMarketplaceChain(data.chainId).marketplaceStatus==="live"?`${data.chain} listings unavailable`:`${data.chain} marketplace coming soon`}</h2><p>{loading?"Reading the latest marketplace listings.":(data.listings.length?"Try a different search or collection filter.":data.syncError??(data.configured?"Choose another network or check back when an owner lists an NFT.":getMarketplaceChain(data.chainId).marketplaceStatus==="live"?"Marketplace configuration could not be loaded. Please retry.":"Trading will open after the marketplace contract is deployed."))}</p>{!loading&&data.syncError&&!data.listings.length&&onRetry?<button type="button" onClick={onRetry}>Retry listings</button>:data.listings.length>0&&<button type="button" onClick={clearFilters}>Clear filters</button>}</div>}
       </section>
     </div>
+    {cartOpen && cart.length < cartIds.length && <p role="status">Some cart items changed or are unavailable. <Link href="/cart">Review your cart</Link></p>}
     {cartOpen&&<CartDrawer items={cart} currency={data.currency} account={account} total={cartTotal} batchSupported={advancedMarketplace} onClose={()=>setCartOpen(false)} onRemove={item=>toggleCart(item)} onBuy={onBuy} onBatchBuy={()=>onBatchBuy(cart)}/>}
   </>
 }

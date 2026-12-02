@@ -15,7 +15,7 @@ type Edition={seller:Address;price:string;quantity?:string;tokenType?:string};
 export function EditionTrading({chainId,market,nft,tokenId,listings,offers=[],collectionFloorWei,completeFloor,onChanged}:{chainId:MarketplaceChainId;market:Address;nft:Address;tokenId:bigint;listings:Edition[];offers?:IndexedOffer[];collectionFloorWei:bigint|null;completeFloor:boolean;onChanged:()=>void}){
   const {address}=useAccount(),client=usePublicClient({chainId}),tx=useMarketplaceTransaction(chainId);
   const chain=getMarketplaceChain(chainId);
-  const [quantity,setQuantity]=useState("1"),[price,setPrice]=useState(""),[buyQuantity,setBuyQuantity]=useState("1");
+  const [quantity,setQuantity]=useState("1"),[price,setPrice]=useState(""),[buyQuantities,setBuyQuantities]=useState<Record<string,string>>({});
   const [showListModal,setShowListModal]=useState(false);
   const [offerQuantity,setOfferQuantity]=useState("1"),[offerAmount,setOfferAmount]=useState("");
   const {data:version,isLoading:checkingVersion}=useReadContract({address:market,abi:marketplaceAbi,functionName:"marketplaceVersion",chainId});
@@ -28,7 +28,6 @@ export function EditionTrading({chainId,market,nft,tokenId,listings,offers=[],co
   const available=listings.filter(item=>item.tokenType==="ERC-1155"&&item.seller.toLowerCase()!==address?.toLowerCase());
   const parseQuantity=(value:string)=>/^[1-9]\d{0,77}$/.test(value)&&BigInt(value)<=maxUint256?BigInt(value):0n;
   const units=parseQuantity(quantity);
-  const purchaseUnits=parseQuantity(buyQuantity);
   const offeredUnits=parseQuantity(offerQuantity);
   let amount=0n;try{amount=parseNativeAmount(price);}catch{}
   const belowFloor=collectionFloorWei!==null&&collectionFloorWei>0n&&amount>0n&&amount<collectionFloorWei;
@@ -50,6 +49,7 @@ export function EditionTrading({chainId,market,nft,tokenId,listings,offers=[],co
     const ok=await tx.run("Edition cancellation",async send=>{await send({address:market,abi:marketplaceAbi,functionName:"cancelEdition",args:[nft,tokenId]});});if(ok)refresh();
   }
   async function buy(item:Edition){
+    const purchaseUnits = parseQuantity(buyQuantities[item.seller] ?? "1");
     if(!supported||purchaseUnits<=0n||purchaseUnits>BigInt(item.quantity??"0")||purchaseUnits*BigInt(item.price)>maxUint256)return;
     const ok=await tx.run("Edition purchase",async send=>{
       const receipt=await send({address:market,abi:marketplaceAbi,functionName:"buyEdition",args:[nft,tokenId,item.seller,purchaseUnits,BigInt(item.price)],value:purchaseUnits*BigInt(item.price)});
@@ -95,10 +95,12 @@ export function EditionTrading({chainId,market,nft,tokenId,listings,offers=[],co
         {!!own.data?.quantity&&<button className="royal-secondary-action" disabled={tx.pending} onClick={()=>void cancel()}>Cancel listing</button>}
       </div>
       {!!own.data?.quantity&&<p>Your listing: {String(own.data.quantity)} edition{own.data.quantity===1n?"":"s"} at {formatEther(own.data.unitPrice)} {chain.currency} each.</p>}
-      {available.length>0?<div className="edition-available"><label>Quantity to buy<input inputMode="numeric" value={buyQuantity} onChange={event=>setBuyQuantity(event.target.value)}/></label>{available.map(item=><div className="edition-offer" key={item.seller}>
+      {available.length>0?<div className="edition-available"><p>House of Joshi · {chain.name}. Your wallet shows the total including network gas. No token approval is needed to buy.</p>{available.map(item=>{const buyQuantity = buyQuantities[item.seller] ?? "1"; const purchaseUnits = parseQuantity(buyQuantity); return <div className="edition-offer" key={item.seller}>
         <p>{item.seller.slice(0,6)}…{item.seller.slice(-4)} · {item.quantity} available<br/>{formatEther(BigInt(item.price))} {chain.currency} per edition <UsdEstimate wei={item.price} currency={chain.currency}/></p>
+        <label>Quantity to buy<input type="number" min={1} max={item.quantity} step={1} value={buyQuantity} onChange={event=>setBuyQuantities(current => ({...current, [item.seller]: event.target.value}))}/></label>
+        <p>{purchaseUnits > 0n && purchaseUnits <= BigInt(item.quantity ?? "0") ? `Total before gas: ${formatEther(purchaseUnits * BigInt(item.price))} ${chain.currency}` : `Choose between 1 and ${item.quantity} editions.`}</p>
         {address?<button disabled={tx.pending||purchaseUnits<=0n||purchaseUnits>BigInt(item.quantity??"0")} onClick={()=>void buy(item)}>Buy now · {formatEther(purchaseUnits*BigInt(item.price))} {chain.currency} <ShoppingCart size={15}/></button>:<ConnectButton.Custom>{({openConnectModal})=><button onClick={openConnectModal}>Connect to buy</button>}</ConnectButton.Custom>}
-      </div>)}</div>:<p>No editions from other sellers are currently listed.</p>}
+      </div>;})}</div>:<p>No editions from other sellers are currently listed.</p>}
       {offerSupported&&<div className="edition-offer-controls"><h3>Offers for this edition</h3><p>Offers deposit {chain.currency}. The offer is for a total price and expires in seven days.</p>
         {!!address&&<form onSubmit={event=>{event.preventDefault();void makeOffer();}}><label>Quantity to offer for<input inputMode="numeric" value={offerQuantity} onChange={event=>setOfferQuantity(event.target.value)}/></label><label>Total offer ({chain.currency})<input inputMode="decimal" value={offerAmount} onChange={event=>setOfferAmount(event.target.value)}/></label><button disabled={tx.pending||offeredUnits<=0n||offerValue<=0n}>Deposit and make offer</button></form>}
         {!!ownOffer.data?.amount&&ownOffer.data.amount>0n&&<div className="edition-offer"><p>Your funded offer: {String(ownOffer.data.quantity)} editions for {formatEther(ownOffer.data.amount)} {chain.currency} total.</p><button disabled={tx.pending} onClick={()=>void cancelOffer()}>Cancel offer</button></div>}
