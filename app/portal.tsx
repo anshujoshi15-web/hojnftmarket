@@ -1,5 +1,7 @@
 "use client";
 
+import { checkNftPurchase } from "@/lib/check-nft-purchase";
+
 import { marketPriceBounds } from "@/lib/market-browse";
 import { PurchaseSummary } from "@/app/components/purchase-summary";
 import { ConnectButton } from "@rainbow-me/rainbowkit";
@@ -110,18 +112,20 @@ export function Portal({ view,legacy=false }: { view:View;legacy?:boolean }) {
   const advancedMarketplace=marketplaceVersion!==undefined&&marketplaceVersion>=2n;
 
   async function buy(item:Listing){
-    if(!data.marketplaceAddress)return;
+    if(!data.marketplaceAddress||!publicClient)return;
     const ok=await transaction.run("Purchase",async send=>{
       if(item.chainId!==selectedChainId)throw new Error("Select the NFT's network before buying.");
       if(item.tokenType==="ERC-1155")throw new Error("Open this NFT to choose an edition quantity.");
+      await checkNftPurchase(publicClient, data.marketplaceAddress!, item);
       const receipt=await send({address:data.marketplaceAddress!,abi,functionName:"buyItem",args:[item.nftAddress,BigInt(item.tokenId)],value:BigInt(item.price)});
       if(address)notifyNFTPurchased(address,`Token #${item.tokenId}`,formatEther(BigInt(item.price)),data.currency,selectedChainId,receipt.transactionHash,item.nftAddress,item.tokenId);
     });if(ok){removePurchasedFromCart(selectedChainId,[item.id],legacy);void refresh();}
   }
   async function batchBuy(items:Listing[]){
-    if(!data.marketplaceAddress||!advancedMarketplace||!items.length)return;
+    if(!data.marketplaceAddress||!publicClient||!advancedMarketplace||!items.length)return;
     const ok=await transaction.run("Batch purchase",async send=>{
       if(items.some(item=>item.chainId!==selectedChainId||item.tokenType==="ERC-1155"))throw new Error("A checkout must contain NFTs from one network.");
+      for(const item of items)await checkNftPurchase(publicClient, data.marketplaceAddress!, item);
       const receipt=await send({address:data.marketplaceAddress!,abi,functionName:"batchBuy",args:[items.map(item=>item.nftAddress),items.map(item=>BigInt(item.tokenId))],value:items.reduce((sum,item)=>sum+BigInt(item.price),0n)});
       if(address)for(const item of items)notifyNFTPurchased(address,`Token #${item.tokenId}`,formatEther(BigInt(item.price)),data.currency,selectedChainId,receipt.transactionHash,item.nftAddress,item.tokenId);
     });if(ok){removePurchasedFromCart(selectedChainId,items.map(item=>item.id),legacy);void refresh();}
@@ -301,7 +305,7 @@ export function MarketView({data,loading,account,advancedMarketplace,legacy,onBu
   function toggleCart(item:Listing){setCartIds(current=>{const next=current.includes(item.id)?current.filter(id=>id!==item.id):[...current,item.id];try{window.localStorage.setItem(`hoj-market-cart:${data.chainId}${legacy?":legacy":""}`,JSON.stringify(next));window.dispatchEvent(new Event("hoj-cart-updated"));}catch{/* Cart remains available for this visit. */}return next;});}
   return <>
     <section className="market-toolbar">
-      <div className="market-heading"><h1>{legacy?"Earlier marketplace":"Market"}</h1><p>Discover and collect NFTs across supported networks.</p></div>
+      <div className="market-heading"><h1>{legacy?"Earlier marketplace":"Market"}</h1><p>Browse NFTs listed for sale across supported networks.</p></div>
       <button className={`filter-toggle ${filtersOpen?"active":""}`} onClick={()=>setFiltersOpen(value=>!value)} aria-expanded={filtersOpen}>
         <SlidersHorizontal size={17}/> Filters
       </button>

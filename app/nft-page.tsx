@@ -1,5 +1,8 @@
 "use client";
 
+import { checkNftPurchase } from "@/lib/check-nft-purchase";
+
+import { PurchaseSummary } from "@/app/components/purchase-summary";
 import { ConnectButton } from "@rainbow-me/rainbowkit";
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronDown, Copy, ExternalLink, Heart, ImageIcon, RefreshCw, Share2, ShieldCheck, ShoppingCart, Tag, Wallet, TrendingUp, Activity, Layers, History, Info, Plus, X } from "lucide-react";
 import Link from "next/link";
@@ -71,7 +74,7 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
   const{data:editionSupply}=useReadContract({address:nftAddress,abi:erc1155SupplyAbi,functionName:"totalSupply",args:[parsedTokenId],chainId:marketChainId,query:{enabled:valid&&isEdition===true}});
   const erc721Candidate=isEdition===false||standardReadFailed;
   const{data:owner,refetch:refetchOwner}=useReadContract({address:nftAddress,abi:erc721Abi,functionName:"ownerOf",args:[parsedTokenId],chainId:marketChainId,query:{enabled:valid&&erc721Candidate,refetchInterval:30_000}});
-  const{data:directListing,refetch:refetchListing,isLoading:listingLoading}=useReadContract({address:marketplaceAddress,abi:marketplaceAbi,functionName:"getListing",args:[nftAddress,parsedTokenId],chainId:marketChainId,query:{enabled:valid&&marketplaceLive&&marketplaceAddress!==zeroAddress&&erc721Candidate,refetchInterval:MARKETPLACE_REFRESH_INTERVAL}});
+  const{data:directListing,refetch:refetchListing,isLoading:listingLoading,dataUpdatedAt:listingCheckedAt,isError:listingReadFailed}=useReadContract({address:marketplaceAddress,abi:marketplaceAbi,functionName:"getListing",args:[nftAddress,parsedTokenId],chainId:marketChainId,query:{enabled:valid&&marketplaceLive&&marketplaceAddress!==zeroAddress&&erc721Candidate,refetchInterval:MARKETPLACE_REFRESH_INTERVAL}});
   const{data:marketVersion}=useReadContract({address:marketplaceAddress,abi:marketplaceAbi,functionName:"marketplaceVersion",chainId:marketChainId,query:{enabled:valid&&marketplaceLive&&marketplaceAddress!==zeroAddress}});
 
   useEffect(()=>{
@@ -222,12 +225,14 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
     void fetch(`/api/indexer?chainId=${marketChainId}${legacy?"&legacy=1":""}`).then(async response=>{if(response.ok)setIndexer(await response.json() as Indexer);}).catch(()=>{});
   },[marketChainId,refetchOwner,refetchListing,legacy]);
   async function buy(){
-    if(!address||!listing||!owner||owner.toLowerCase()!==listing.seller.toLowerCase())return;
+    if(!publicClient||!address||!listing||!owner||owner.toLowerCase()!==listing.seller.toLowerCase())return;
     const ok=await transaction.run("Purchase",async send=>{
+      await checkNftPurchase(publicClient, marketplaceAddress, { ...listing, nftAddress });
       const receipt=await send({address:marketplaceAddress,abi:marketplaceAbi,functionName:"buyItem",args:[listing.nftAddress,BigInt(listing.tokenId)],value:BigInt(listing.price)});
       notifyNFTPurchased(address,nft?.name??`Token #${tokenId}`,formatEther(BigInt(listing.price)),chain.currency,marketChainId,receipt.transactionHash,nftAddress,tokenId);
     });
-    if(ok){setIndexer(current=>current?{...current,listings:current.listings.filter(item=>item.id!==listing.id)}:current);refreshTrading();}
+    if(ok)setIndexer(current=>current?{...current,listings:current.listings.filter(item=>item.id!==listing.id)}:current);
+    refreshTrading();
   }
   async function cancelListing(){
     if(!listing)return;
@@ -366,7 +371,10 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
               <span>CURRENT PRICE</span>
               <strong>{formatEther(BigInt(listing.price))} <small>{chain.currency}</small><UsdEstimate wei={listing.price} currency={chain.currency}/></strong>
             </div>
-            <p>Settlement takes place directly through the House of Joshi marketplace contract on {chain.name}.</p>
+            <p className="hoj-listing-check">
+              {listingReadFailed ? "Live listing check unavailable." : listingCheckedAt > 0 ? <>Listing checked <time dateTime={new Date(listingCheckedAt).toISOString()}>{new Date(listingCheckedAt).toLocaleTimeString()}</time>.</> : "Waiting for the live listing check."} Ownership, price, and transfer approval are checked again before purchase.
+            </p>
+            <PurchaseSummary network={chain.name} source={legacy?"House of Joshi · Legacy":"House of Joshi"} amount={`${formatEther(BigInt(listing.price))} ${chain.currency}`}/>
             <div className="royal-nft-actions">
               {isSeller?<><button disabled={transaction.pending||!isOwner} onClick={()=>{setEditingPrice(true);setListPrice(formatEther(BigInt(listing.price)));setShowListModal(true);}}>Change price</button><button disabled={transaction.pending} onClick={cancelListing}>Cancel listing</button></>:address?<button disabled={transaction.pending||!owner||owner.toLowerCase()!==listing.seller.toLowerCase()} onClick={buy}>Buy now <ShoppingCart size={16}/></button>:<ConnectButton.Custom>{({openConnectModal})=><button onClick={openConnectModal}>Connect wallet to buy <Wallet size={16}/></button>}</ConnectButton.Custom>}
               {!isSeller&&<button className="royal-secondary-action" onClick={addToCart}>Add to cart <ShoppingCart size={15}/></button>}

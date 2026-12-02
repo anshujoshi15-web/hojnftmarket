@@ -3,10 +3,11 @@
 import { WalletOffers } from "../components/offers-panel";
 
 import { Sparkles, Wallet, TrendingUp, Activity, Gift, ExternalLink, ImageIcon, ArrowUpRight, Mail, Bell, Search, Copy, Grid2X2, LayoutGrid, SlidersHorizontal } from "lucide-react";
-import { useAccount, useChainId } from "wagmi";
+import { useAccount, useChainId, useReadContract } from "wagmi";
 import { ConnectButton } from "@rainbow-me/rainbowkit";
 import { useState, useEffect } from "react";
-import { formatEther } from "viem";
+import { marketplaceAbi } from "@/lib/marketplace-abi";
+import { formatEther, type Address } from "viem";
 import Link from "next/link";
 import { getMarketplaceChain, isMarketplaceChainId, isMarketplaceLive, marketplaceChains, transactionUrl, type MarketplaceChainId } from "@/lib/marketplace-chains";
 import { MARKETPLACE_REFRESH_INTERVAL, onMarketplaceUpdate } from "@/lib/marketplace-refresh";
@@ -99,12 +100,46 @@ function NftArtwork({ imageUrl, videoUrl, name }: { imageUrl: string | null; vid
   </div>;
 }
 
+function ProfileBalance({ chainId, owner }: { chainId: MarketplaceChainId; owner: Address }) {
+  const chain = marketplaceChains[chainId];
+  const balance = useReadContract({
+    address: chain.marketplaceAddress as Address,
+    abi: marketplaceAbi,
+    functionName: "getProceeds",
+    args: [owner],
+    chainId,
+    query: { refetchInterval: 30_000 },
+  });
+  return <li>{chain.name} <strong>{balance.isError ? "Unavailable" : balance.data === undefined ? "Checking…" : `${formatEther(balance.data)} ${chain.currency}`}</strong></li>;
+}
+
 export default function ProfilePage() {
   const { address } = useAccount();
   const walletChainId = useChainId();
   const [activeTab, setActiveTab] = useState<"portfolio" | "listings" | "offers" | "created" | "activity" | "notifications">("portfolio");
   const [statusFilter, setStatusFilter] = useState<"all" | "listed" | "not-listed">("all");
   const [nftQuery,setNftQuery]=useState("");
+  const [proceedsOpen, setProceedsOpen] = useState(false);
+  const [holdingsError, setHoldingsError] = useState(false);
+  const [preview, setPreview] = useState<WalletNft | null>(null);
+  const [collectionView, setCollectionView] = useState(false);
+  const [offerAttention, setOfferAttention] = useState<{ owner: string; count: number }>();
+  useEffect(() => {
+    if (!address) return;
+    const controller = new AbortController();
+    async function loadOffers(owner: string) {
+      const results = await Promise.allSettled(Object.values(marketplaceChains).filter(chain => chain.marketplaceStatus === "live").map(async chain => {
+        const response = await fetch(`/api/offers?chainId=${chain.id}&wallet=${owner}`, {signal: controller.signal});
+        if (!response.ok) return 0;
+        const { offers, now } = await response.json() as { now: number; offers: { owner?: string; buyer: string; expiresAt: number }[] };
+        return offers.filter(offer => offer.owner?.toLowerCase() === owner.toLowerCase() && offer.buyer.toLowerCase() !== owner.toLowerCase() && offer.expiresAt > now).length;
+      }));
+      if (!controller.signal.aborted) setOfferAttention({owner, count: results.reduce((sum, result) => sum + (result.status === "fulfilled" ? result.value : 0), 0)});
+    }
+    void loadOffers(address);
+    const timer = window.setInterval(() => void loadOffers(address), 60_000);
+    return () => { controller.abort(); window.clearInterval(timer); };
+  }, [address]);
   const [density,setDensity]=useState<"compact"|"comfortable">("compact");
   const [profileFilters,setProfileFilters]=useState(true);
   const [copyStatus,setCopyStatus]=useState("");
@@ -134,12 +169,12 @@ export default function ProfilePage() {
   });
 
   useEffect(()=>{
-    let saved:MarketplaceChainId | "all" | "wallet" | "pick"="pick";
+    let saved:MarketplaceChainId | "all" | "wallet" | "pick"="wallet";
     try{
-      const value=window.sessionStorage.getItem("hoj-marketplace-network");
-      if(value==="all"||value==="wallet"||value==="pick")saved=value;
+      const value=window.localStorage.getItem("aura-profile-network");
+      if(value==="all"||value==="wallet")saved=value;
       else if(value&&isMarketplaceChainId(Number(value)))saved=Number(value) as MarketplaceChainId;
-    }catch{/* A fresh session starts with no network selected. */}
+    }catch{/* Use the connected network when storage is unavailable. */}
     queueMicrotask(()=>{setSelectedChain(saved);setNetworkSelectionReady(true);});
   },[]);
 
@@ -147,7 +182,7 @@ export default function ProfilePage() {
     const selected=value==="all"||value==="wallet"||value==="pick"?value:Number(value) as MarketplaceChainId;
     if(typeof selected==="number"&&!isMarketplaceChainId(selected))return;
     setSelectedChain(selected);
-    try{window.sessionStorage.setItem("hoj-marketplace-network",String(selected));}catch{/* Navigation still works without storage. */}
+    try{window.localStorage.setItem("aura-profile-network",String(selected));}catch{/* Navigation still works without storage. */}
   }
 
   useEffect(() => {
@@ -163,6 +198,7 @@ export default function ProfilePage() {
       if (!address) return;
       
       setLoading(true);
+      setHoldingsError(false);
       try {
         // Load notification settings
         try {
@@ -264,7 +300,11 @@ export default function ProfilePage() {
         setLoading(false);
 
       } catch (error) {
-        if (active) console.error("Failed to load wallet data:", error);
+        if (active) {
+          setWalletNfts([]);
+          setHoldingsError(true);
+          console.error("Failed to load wallet data:", error);
+        }
       } finally {
         if (active) setLoading(false);
       }
@@ -308,6 +348,11 @@ export default function ProfilePage() {
   },[address,selectedChain,walletChainId,networkSelectionReady]);
 
   const profileCollections=Array.from(new Map(walletNfts.map(nft=>[`${nft.chainId}:${nft.contractAddress.toLowerCase()}`,{key:`${nft.chainId}:${nft.contractAddress.toLowerCase()}`,name:nft.collection||`${nft.contractAddress.slice(0,6)}…${nft.contractAddress.slice(-4)}`}])).values());
+  function clearCollectionFilters() {
+    setNftQuery("");
+    setStatusFilter("all");
+    setCollectionFilter("all");
+  }
   const filteredNfts = walletNfts.filter(nft => {
     if(collectionFilter!=="all"&&`${nft.chainId}:${nft.contractAddress.toLowerCase()}`!==collectionFilter)return false;
     if(!matchesNftQuery(nftQuery,[nft.name,nft.collection,nft.contractAddress,nft.tokenId,getMarketplaceChain(nft.chainId??109).name]))return false;
@@ -402,24 +447,29 @@ export default function ProfilePage() {
         </div>
       </section>
 
+      <details className="aura-profile-proceeds" onToggle={event => setProceedsOpen(event.currentTarget.open)}>
+        <summary>Withdrawable balances</summary>
+        <ul>{proceedsOpen && Object.values(marketplaceChains).filter(chain => chain.marketplaceStatus === "live").map(chain => <ProfileBalance key={chain.id} chainId={chain.id} owner={address}/>)}</ul>
+        <Link href="/wallet">Open withdrawals <ArrowUpRight size={14}/></Link>
+      </details>
       <section className="royal-profile-tabs">
         <button 
           className={activeTab === "portfolio" ? "active" : ""} 
           onClick={() => setActiveTab("portfolio")}
         >
-          Collected
+          Collected ({walletNfts.length})
         </button>
         <button 
           className={activeTab === "listings" ? "active" : ""} 
           onClick={() => setActiveTab("listings")}
         >
-          Listings
+          Listings ({listings.length})
         </button>
         <button 
           className={activeTab === "offers" ? "active" : ""} 
           onClick={() => setActiveTab("offers")}
         >
-          Offers
+          Offers {offerAttention?.owner === address && offerAttention.count > 0 && <span className="aura-profile-badge" aria-label="Incoming offers">{offerAttention.count}</span>}
         </button>
         <button 
           className={activeTab === "created" ? "active" : ""} 
@@ -442,9 +492,19 @@ export default function ProfilePage() {
       </section>
 
       <div className="aura-profile-toolbar"><button type="button" onClick={()=>setProfileFilters(open=>!open)} aria-expanded={profileFilters} aria-controls="aura-profile-filters"><SlidersHorizontal size={16}/> Filters</button>
+        <button type="button" aria-pressed={selectedChain === "all"} onClick={() => {setCollectionFilter("all");chooseNetwork("all");}}>All networks</button>
+        {activeTab === "portfolio" && <div role="group" aria-label="Collection view">
+          <button type="button" aria-pressed={!collectionView} onClick={() => setCollectionView(false)}>Items</button>
+          <button type="button" aria-pressed={collectionView} onClick={() => setCollectionView(true)}>Collections</button>
+        </div>}
         <span>{activeTab==="portfolio"?`${filteredNfts.length} items loaded`:activeTab==="listings"?`${matchingListings.length} listings`:"Your wallet activity"}</span>
         {activeTab==="portfolio"&&<div className="aura-density-control" role="group" aria-label="Artwork size"><button aria-pressed={density==="comfortable"} aria-label="Larger cards" onClick={()=>setDensity("comfortable")}><Grid2X2 size={17}/></button><button aria-pressed={density==="compact"} aria-label="Compact cards" onClick={()=>setDensity("compact")}><LayoutGrid size={17}/></button></div>}
       </div>
+      {activeTab === "portfolio" && <div className="aura-profile-chips">
+        {nftQuery && <button onClick={() => setNftQuery("")}>Search: {nftQuery} ×</button>}
+        {statusFilter !== "all" && <button onClick={() => setStatusFilter("all")}>{statusFilter === "listed" ? "Listed" : "Not listed"} ×</button>}
+        {collectionFilter !== "all" && <button onClick={() => setCollectionFilter("all")}>{profileCollections.find(collection => collection.key === collectionFilter)?.name ?? "Collection"} ×</button>}
+      </div>}
       <div className={`aura-profile-browser ${profileFilters?"filters-open":""}`}>
       <section id="aura-profile-filters" className="royal-profile-filters" aria-label="Filter your collection">
         <div className="aura-profile-filter-heading"><h2>Filters</h2><button onClick={()=>{setNftQuery("");setStatusFilter("all");setCollectionFilter("all");}}>Clear</button></div>
@@ -539,7 +599,14 @@ export default function ProfilePage() {
             {activeTab === "portfolio" && (
               <><div className="royal-portfolio-grid">
                 {filteredNfts.length > 0 ? (
-                  filteredNfts.map((nft) => {
+                  collectionView ? profileCollections.map(collection => {
+                    const items = filteredNfts.filter(nft => `${nft.chainId}:${nft.contractAddress.toLowerCase()}` === collection.key);
+                    if (!items.length) return null;
+                    return <button className="aura-profile-collection" key={collection.key} onClick={() => {setCollectionFilter(collection.key);setCollectionView(false);}}>
+                      <NftArtwork imageUrl={items[0].imageUrl} name={collection.name}/>
+                      <strong>{collection.name}</strong><span>{items.length} items</span>
+                    </button>;
+                  }) : filteredNfts.map((nft) => {
                     const nftChainId = nft.chainId || 109; // Default to Shibarium if not set
                     const isEdition=isEditionNft(nft);
                     const activeListing=listings.find(l=>l.chainId===nftChainId&&l.nftAddress.toLowerCase()===nft.contractAddress.toLowerCase()&&l.tokenId===nft.tokenId&&(!isEdition||l.seller.toLowerCase()===address.toLowerCase()));
@@ -561,14 +628,17 @@ export default function ProfilePage() {
                             )}
                           </div>
                         </div>
-                      </Link><label className="royal-profile-select" title={selectionReason??"Select for listing"}><input type="checkbox" aria-label={selectionReason??`Select ${nft.name||`token #${nft.tokenId}`} for listing`} checked={!!selected} disabled={!!selectionReason||(selectedCount>=20&&!selected)} onChange={event=>{if(isMarketplaceChainId(nftChainId))toggleBulkNft(nft,nftChainId,event.target.checked);}}/></label></div>
+                      </Link><div className="aura-profile-card-actions">
+                        <button type="button" onClick={() => setPreview(nft)}>Quick view</button>
+                        {activeListing || (isMarketplaceChainId(nftChainId) && isMarketplaceLive(nftChainId)) ? <Link href={`/nft/${nftChainId}/${nft.contractAddress}/${nft.tokenId}?from=profile`}>{activeListing ? "Manage listing" : "List"}</Link> : null}
+                      </div><label className="royal-profile-select" title={selectionReason??"Select for listing"}><input type="checkbox" aria-label={selectionReason??`Select ${nft.name||`token #${nft.tokenId}`} for listing`} checked={!!selected} disabled={!!selectionReason||(selectedCount>=20&&!selected)} onChange={event=>{if(isMarketplaceChainId(nftChainId))toggleBulkNft(nft,nftChainId,event.target.checked);}}/></label></div>
                     );
                   })
                 ) : (
                   <div className="royal-empty-state">
                     <ImageIcon size={48} />
-                    <h2>{selectedChain==="pick"?"Pick a network":"No NFTs Found"}</h2>
-                    <p>{selectedChain==="pick"?"Choose a holdings network above to view your NFTs.":"Try adjusting your filters or connect a different wallet."}</p>
+                    <h2>{walletNfts.length ? "No NFTs match your filters" : (holdingsError || explorerFallbacks.length > 0) ? "Couldn’t load all holdings" : "No NFTs found on this network"}</h2>
+                    {walletNfts.length ? <button onClick={clearCollectionFilters}>Clear filters</button> : (holdingsError || explorerFallbacks.length > 0) ? <button onClick={() => setRetry(value => value + 1)}>Retry loading</button> : <Link href="/market">Explore Market</Link>}
                   </div>
                 )}
               </div></>
@@ -630,7 +700,7 @@ export default function ProfilePage() {
               </div>
             )}
 
-            {activeTab === "offers" && <WalletOffers/>}
+            {activeTab === "offers" && <WalletOffers initialChainId={isMarketplaceChainId(walletChainId) ? walletChainId : 109}/>}
 
             {activeTab === "created" && (
               <div className="royal-empty-state">
@@ -738,6 +808,16 @@ export default function ProfilePage() {
         )}
       </section>
       </div>
+      {preview && <dialog aria-labelledby="aura-profile-preview-title" className="market-art-preview aura-profile-preview" ref={node => {if (node && !node.open) node.showModal();}} onClose={() => setPreview(null)}>
+        <form method="dialog"><button className="market-preview-close" aria-label="Close preview">×</button></form>
+        <NftArtwork imageUrl={preview.imageUrl} videoUrl={preview.videoUrl} name={preview.name ?? "NFT artwork"}/>
+        <h2 id="aura-profile-preview-title">{preview.name ?? `Token #${preview.tokenId}`}</h2>
+        <p>{preview.collection} · {getMarketplaceChain(preview.chainId ?? 109).name}</p>
+        <p>Token #{preview.tokenId}{preview.quantity && ` · ${preview.quantity} editions owned`}</p>
+        {preview.traits?.length > 0 && <dl>{preview.traits.map((trait, index) => <div key={index}><dt>{trait.type}</dt><dd>{trait.value}</dd></div>)}</dl>}
+        <Link href={`/nft/${preview.chainId ?? 109}/${preview.contractAddress}/${preview.tokenId}?from=profile`}>View NFT</Link>
+        <a href={preview.explorerUrl?.startsWith("https://") ? preview.explorerUrl : getMarketplaceChain(preview.chainId ?? 109).explorerUrl + "/token/" + preview.contractAddress} target="_blank" rel="noreferrer">Explorer ↗</a>
+      </dialog>}
       {bulkSelection&&selectedItems.length>0&&(selectedEdition?<ProfileEditionListingFlow key={`${bulkSelection.chainId}:${bulkSelection.collection.toLowerCase()}:edition`} chainId={bulkSelection.chainId} collection={bulkSelection.collection} items={selectedItems} onRemove={tokenId=>setBulkSelection(current=>{const remaining=current?.tokenIds.filter(id=>id!==tokenId)??[];return current&&remaining.length?{...current,tokenIds:remaining}:null;})} onClear={()=>setBulkSelection(null)}/>:<ProfileListingFlow key={`${bulkSelection.chainId}:${bulkSelection.collection.toLowerCase()}`} chainId={bulkSelection.chainId} collection={bulkSelection.collection} items={selectedItems} onRemove={tokenId=>setBulkSelection(current=>{const remaining=current?.tokenIds.filter(id=>id!==tokenId)??[];return current&&remaining.length?{...current,tokenIds:remaining}:null;})} onClear={()=>setBulkSelection(null)}/>)}
     </main>
   );

@@ -86,7 +86,13 @@ export function CombinedMarket({ initialChain }: { initialChain?: number }) {
   return <main className="royal-portal-page royal-portal-market">
     <div className="royal-portal-content">
       <MarketView key={network} data={data} loading={pending} combined legacy={false}
-        advancedMarketplace={false} onNetworkChange={setNetwork} onBuy={ignoreTrade}
+        advancedMarketplace={false} onNetworkChange={next => {
+          const url = new URL(window.location.href);
+          if (next === "all") url.searchParams.delete("chainId");
+          else url.searchParams.set("chainId", String(next));
+          window.history.replaceState(window.history.state, "", url);
+          setNetwork(next);
+        }} onBuy={ignoreTrade}
         onBatchBuy={ignoreTrade} onOffer={ignoreTrade} onCancel={ignoreTrade}
         onRetry={()=>{setPending(true);setRevision(value=>value+1);}}/>
       {!pending&&listings.length>0&&failedNetworks.length>0&&

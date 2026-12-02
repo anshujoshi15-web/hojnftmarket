@@ -1162,7 +1162,6 @@ body :is(main, .court-topbar) :is(input, select, textarea) {
   .royal-portal-market .market-listings-grid:not(.market-list-view) { grid-template-columns: 1fr; }
 }
 
-
 /* Compact marketplace: artwork-first browsing with restrained gold accents. */
 .royal-portal-market { font-size: 13px; }
 .royal-portal-market .royal-portal-content { max-width: none; padding: 18px 24px 40px; }
@@ -1224,7 +1223,6 @@ body :is(main, .court-topbar) :is(input, select, textarea) {
   .royal-portal-market .market-item-search input { font-size: 16px; }
 }
 
-
 /* Browsing tools: quiet controls, large artwork, and accessible mobile filters. */
 .market-filter-chips { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0 0 14px; }
 .market-filter-chips:empty { display:none; }
@@ -1262,7 +1260,6 @@ body :is(main, .court-topbar) :is(input, select, textarea) {
 .market-skeleton-grid span { display:block; aspect-ratio:1; background:linear-gradient(120deg,#181713,#242117,#181713); }
 .market-skeleton-grid p { padding:12px; color:#aaa59b; font-size:12px; }
 @media(max-width:700px) { .market-skeleton-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-
 
 /* Collector profile: compact navigation and an artwork-first collection browser. */
 .aura-profile-page { padding:0 24px 60px; max-width:none; background:#090909; }
@@ -1334,3 +1331,29 @@ body :is(main, .court-topbar) :is(input, select, textarea) {
 }
 .aura-profile-page .royal-profile-nft .royal-nft-image :is(img,video) { width:100%; height:100%; object-fit:contain; }
 .aura-profile-page :is(button,a,select,input):focus-visible { outline:2px solid #e6c478; outline-offset:3px; }
+
+.aura-profile-toolbar { flex-wrap: wrap; }
+.aura-profile-toolbar [role="group"] { display: flex; gap: 5px; }
+.aura-profile-toolbar button[aria-pressed="true"],
+.aura-profile-badge { background: #282116; color: #e6c478; }
+.aura-profile-badge { margin-left: 4px; padding: 3px 7px; border-radius: 12px; }
+.aura-profile-proceeds { margin-bottom: 12px; padding: 12px; border: 1px solid #c5a15c40; border-radius: 8px; }
+.aura-profile-proceeds summary { cursor: pointer; }
+.aura-profile-proceeds ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 10px; padding: 12px 0; list-style: none; }
+.aura-profile-proceeds li { display: flex; justify-content: space-between; gap: 8px; padding: 8px; background: #16140f; font-size: 12px; }
+.aura-profile-proceeds a, .aura-profile-card-actions a { color: #e6c478; }
+.aura-profile-chips, .aura-profile-card-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.aura-profile-chips:not(:empty) { margin-bottom: 14px; }
+.aura-profile-chips button, .aura-profile-card-actions button, .aura-profile-card-actions a { padding: 8px; border: 1px solid #c5a15c40; border-radius: 6px; background: #16140f; font-size: 12px; }
+.aura-profile-card-actions { padding: 0 10px 10px; }
+.aura-profile-collection { overflow: hidden; text-align: left; border: 1px solid #c5a15c40; border-radius: 9px; background: #111; }
+.aura-profile-collection strong, .aura-profile-collection > span { display: block; padding: 6px 10px; overflow-wrap: anywhere; }
+.aura-profile-collection .royal-nft-image { aspect-ratio: 1; overflow: hidden; }
+.aura-profile-collection img, .aura-profile-preview img, .aura-profile-preview video { width: 100%; height: 100%; object-fit: contain; }
+.aura-profile-preview .royal-nft-image { height: min(46dvh, 500px); }
+.aura-profile-preview dl { display: flex; flex-wrap: wrap; gap: 8px; }
+.aura-profile-preview dl > div { padding: 8px; border: 1px solid #c5a15c40; border-radius: 6px; }
+.aura-profile-preview dd { margin: 4px 0 0; }
+.aura-profile-preview > a { margin: 8px 8px 0 0; }
+
+.hoj-listing-check { color: var(--aura-text); font-size: 12px; line-height: 1.5; }

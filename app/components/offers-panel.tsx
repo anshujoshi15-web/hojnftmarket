@@ -21,7 +21,7 @@ function OfferControls({nftAddress,tokenId,chainId,onChanged,legacy}:Props&{chai
   const chain=getMarketplaceChain(chainId),tx=useMarketplaceTransaction(chainId);
   const [data,setData]=useState<Snapshot|null>(null),[error,setError]=useState(""),[loading,setLoading]=useState(!!nftAddress||!!address);
   const [amount,setAmount]=useState(""),[days,setDays]=useState("7");
-  const [tab,setTab]=useState<"received"|"sent">("received");
+  const [tab,setTab]=useState<"received"|"sent"|"expired">("received");
   const [refresh,setRefresh]=useState(0),[clock,setClock]=useState(0);
   const query=new URLSearchParams({chainId:String(chainId)});
   if(legacy)query.set("legacy","1");
@@ -47,7 +47,12 @@ function OfferControls({nftAddress,tokenId,chainId,onChanged,legacy}:Props&{chai
   let value=0n;try{value=parseNativeAmount(amount);}catch{/* Display validation at the input. */}
   const supported=!!data&&data.version>=2&&!error;
   const offers=data?.offers??[];
-  const visible=nftAddress?offers:offers.filter(o=>tab==="sent"?o.buyer.toLowerCase()===address?.toLowerCase():o.owner?.toLowerCase()===address?.toLowerCase());
+  const visible = nftAddress ? offers : offers.filter(offer => {
+    const sent = offer.buyer.toLowerCase() === address?.toLowerCase();
+    const received = offer.owner?.toLowerCase() === address?.toLowerCase();
+    if (offer.expiresAt <= chainNow) return tab === "expired" && (sent || received);
+    return tab === "sent" ? sent : tab === "received" && received;
+  });
   async function makeOffer(){
     if(!supported||!data||!client||!address||!nftAddress||tokenId===undefined||value<=0n)return;
     const ok=await tx.run("Offer",async send=>{
@@ -94,20 +99,20 @@ function OfferControls({nftAddress,tokenId,chainId,onChanged,legacy}:Props&{chai
       <label>Expires after<select value={days} onChange={e=>setDays(e.target.value)}>{[1,3,7,14,30].map(day=><option key={day} value={day}>{day} days</option>)}</select></label>
       <button type="submit" disabled={tx.pending||value===0n}>Deposit &amp; make offer</button>
     </form>}
-    {!nftAddress&&<nav aria-label="Offer direction"><button onClick={()=>setTab("received")} aria-pressed={tab==="received"}>Received</button><button onClick={()=>setTab("sent")} aria-pressed={tab==="sent"}>Sent &amp; refundable</button></nav>}
+    {!nftAddress&&<nav aria-label="Offer direction"><button onClick={()=>setTab("received")} aria-pressed={tab==="received"}>Received</button><button onClick={()=>setTab("sent")} aria-pressed={tab==="sent"}>Sent</button><button onClick={()=>setTab("expired")} aria-pressed={tab==="expired"}>Expired</button></nav>}
     {loading?<p>Checking offers on chain…</p>:!visible.length?<p>{error?"Offers could not be loaded.":"No matching funded offers found."}</p>:<div className="royal-offers-list">{visible.map(offer=>{
       const expired=offer.expiresAt<=chainNow,own=offer.buyer.toLowerCase()===address?.toLowerCase(),owner=offer.owner?.toLowerCase()===address?.toLowerCase();
       return <article className="royal-offer-item" key={offer.id}>
-        <div><Link href={`/nft/${chainId}/${offer.nftAddress}/${offer.tokenId}`}>NFT #{offer.tokenId}</Link><strong>{formatEther(BigInt(offer.amount))} {chain.currency}</strong><p>From {offer.buyer.slice(0,6)}…{offer.buyer.slice(-4)} · {expired?"Expired — deposit recoverable":`Expires ${new Date(offer.expiresAt*1000).toLocaleString()}`}</p></div>
-        {own?<button disabled={tx.pending||!!error} onClick={()=>void cancel(offer)}>{expired?"Recover deposit":"Cancel offer"}</button>:owner&&!expired?<div><small>2% marketplace fee plus any creator royalty is deducted. Proceeds become withdrawable.</small><button disabled={tx.pending||!!error} onClick={()=>void accept(offer)}>Accept {formatEther(BigInt(offer.amount))} {chain.currency}</button></div>:null}
+        <div><Link href={`/nft/${chainId}/${offer.nftAddress}/${offer.tokenId}`}>NFT #{offer.tokenId}</Link><strong>{formatEther(BigInt(offer.amount))} {chain.currency}</strong><p>From {offer.buyer.slice(0,6)}…{offer.buyer.slice(-4)} · {expired?(own?"Expired — recover your deposit":"Expired"):`Expires ${new Date(offer.expiresAt*1000).toLocaleString()}`}</p></div>
+        {own?<button disabled={tx.pending||!!error} onClick={()=>void cancel(offer)}>{expired?"Recover deposit":"Cancel offer"}</button>:owner&&!expired?<div><small>Up to {formatEther(BigInt(offer.amount) - BigInt(offer.amount) * 200n / 10000n)} {chain.currency} after the 2% marketplace fee, before any creator royalty.</small><button disabled={tx.pending||!!error} onClick={()=>void accept(offer)}>Accept {formatEther(BigInt(offer.amount))} {chain.currency}</button></div>:null}
       </article>;
     })}</div>}
     {address&&data&&<div className="royal-withdrawal"><h4>Available to withdraw</h4><strong>{formatEther(BigInt(data.proceeds))} {chain.currency}</strong><p>Includes sale proceeds, canceled offers, and replaced offer deposits on {chain.name}.</p><button disabled={tx.pending||!!error||BigInt(data.proceeds)===0n} onClick={()=>void withdraw()}>Withdraw to wallet</button></div>}
     <TransactionStatus transaction={tx}/>
   </section>;
 }
-export function WalletOffers(){
-  const [chainId,setChainId]=useState<MarketplaceChainId>(109),[contract,setContract]=useState(""),[token,setToken]=useState("");
+export function WalletOffers({ initialChainId = 109 }: { initialChainId?: MarketplaceChainId } = {}){
+  const [chainId,setChainId]=useState<MarketplaceChainId>(initialChainId),[contract,setContract]=useState(""),[token,setToken]=useState("");
   const valid=isAddress(contract,{strict:false})&&/^\d+$/.test(token);
   return <><label>Offers network<select value={chainId} onChange={e=>setChainId(Number(e.target.value) as MarketplaceChainId)}>{Object.values(marketplaceChains).map(chain=><option key={chain.id} value={chain.id}>{chain.name}</option>)}</select></label><OffersPanel chainId={chainId}/><details><summary>Find a missing offer or recover its deposit</summary><p>Open the NFT directly to read your funded offer even if the indexer has not caught up.</p><label>NFT contract<input value={contract} onChange={e=>setContract(e.target.value)} placeholder="0x…"/></label><label>Token ID<input value={token} onChange={e=>setToken(e.target.value)} inputMode="numeric"/></label>{valid&&<Link href={`/nft/${chainId}/${contract}/${token}`}>Open NFT and offers</Link>}</details></>;
 }
