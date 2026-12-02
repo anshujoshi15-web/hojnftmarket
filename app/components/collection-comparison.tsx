@@ -6,6 +6,7 @@ import { getMarketplaceChain, type MarketplaceChainId } from "@/lib/marketplace-
 
 type Collection = { chainId: MarketplaceChainId; contract: string; name?: string };
 type Entry = { nftAddress: string; price?: string | null };
+type IndexerResponse = { stale?: boolean; syncError?: string | null; listings?: Entry[]; activity?: Entry[] };
 type Feed = { listings: Entry[]; activity: Entry[]; checkedAt: number };
 
 export function CollectionComparison({ collections }: { collections: Collection[] }) {
@@ -25,9 +26,9 @@ export function CollectionComparison({ collections }: { collections: Collection[
           const feeds = await Promise.all([false, true].map(async legacy => {
             const response = await fetch(`/api/indexer?chainId=${chain}&view=discover${legacy ? "&legacy=1" : ""}`, { signal: controller.signal });
             if (legacy && response.status === 404) return { listings: [], activity: [] };
-            const data = await response.json();
-            if (!response.ok || data.stale || data.syncError || !Array.isArray(data.listings) || !Array.isArray(data.activity)) throw Error("Feed unavailable");
-            return data as { listings: Entry[]; activity: Entry[] };
+            const data = await response.json() as IndexerResponse | null;
+            if (!response.ok || !data || data.stale || data.syncError || !Array.isArray(data.listings) || !Array.isArray(data.activity)) throw Error("Feed unavailable");
+            return { listings: data.listings, activity: data.activity };
           }));
           result = { listings: feeds.flatMap(feed => feed.listings), activity: feeds.flatMap(feed => feed.activity), checkedAt: Date.now() };
         } catch {}
