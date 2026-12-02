@@ -2,7 +2,7 @@
 export function transactionError(error: unknown): string {
   const text=error instanceof Error?error.message:String(error);
   if (/user rejected|user denied|rejected the request|4001/i.test(text)) return "Request canceled in your wallet. No new transaction was submitted.";
-  if (/insufficient funds|exceeds.*balance/i.test(text)) return "Not enough native currency for the purchase and network gas fee.";
+  if (/insufficient funds|exceeds.*balance/i.test(text)) return "Not enough native currency to cover the transaction value and network gas fee.";
   if (/ListingNoLongerValid|NotListed|NFTNotListed/i.test(text)) return "This listing is no longer available. Refresh the NFT before continuing.";
   if (/PriceChanged|IncorrectPayment/i.test(text)) return "The listing price changed. Refresh and review the new price.";
   if (/MarketplaceNotApproved|InsufficientApproval/i.test(text)) return "The marketplace needs NFT approval from the owner before this trade can proceed.";

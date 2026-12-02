@@ -1,5 +1,7 @@
 "use client";
 
+import { loadListingMarketplace } from "@/lib/prepare-listing";
+
 import { useEffect, useMemo, useState } from "react";
 import { erc721Abi, formatEther, isAddress, type Address } from "viem";
 import { useAccount, usePublicClient } from "wagmi";
@@ -19,7 +21,6 @@ const oldMarkets:Partial<Record<MarketplaceChainId,Address>>={
 
 export function ProfileListingFlow({chainId,collection,items,onRemove,onClear}:Props){
   const chain=marketplaceChains[chainId];
-  const market=chain.marketplaceAddress as Address;
   const {address}=useAccount();
   const client=usePublicClient({chainId});
   const transaction=useMarketplaceTransaction(chainId);
@@ -63,7 +64,7 @@ export function ProfileListingFlow({chainId,collection,items,onRemove,onClear}:P
     if((chainId===1||chainId===33139)&&items.length>1){setError("Ethereum and ApeChain currently support listing one NFT at a time. Select one NFT to continue.");return;}
     if(!total||total<=0n){setError("Enter a positive price for every selected NFT, up to 18 decimal places.");return;}
     setError("");setStep("review");
-    if(client&&address)void client.readContract({address:collection as Address,abi:erc721Abi,functionName:"isApprovedForAll",args:[address,market]}).then(value=>setApprovalNeeded(!value)).catch(()=>setApprovalNeeded(null));
+    if(client&&address)void loadListingMarketplace(chainId).then(market=>client.readContract({address:collection as Address,abi:erc721Abi,functionName:"isApprovedForAll",args:[address,market]})).then(value=>setApprovalNeeded(!value)).catch(()=>setApprovalNeeded(null));
   }
   async function submit(){
     if(!address||!client||!isAddress(collection)||!total){setError("Connect your wallet and enter valid prices before listing.");return;}
@@ -71,6 +72,7 @@ export function ProfileListingFlow({chainId,collection,items,onRemove,onClear}:P
     const amounts=items.map(item=>parseNativeAmount(prices[item.tokenId]));
     setError("");
     const success=await transaction.run("Listing",async send=>{
+      const market = await loadListingMarketplace(chainId);
       const version=await client.readContract({address:market,abi:marketplaceAbi,functionName:"marketplaceVersion"});
       if(version<8n&&items.length>1)throw new Error("This marketplace supports listing one NFT at a time. Select one NFT to continue.");
       if(new Set(items.map(item=>item.tokenId)).size!==items.length||items.some(item=>item.contractAddress.toLowerCase()!==collection.toLowerCase()))throw new Error("Select unique NFTs from one collection.");

@@ -1,4 +1,4 @@
-import { erc721Abi, erc1155Abi, type Address, type PublicClient } from "viem";
+import { erc721Abi, erc1155Abi, isAddress, zeroAddress, type Address, type PublicClient } from "viem";
 import { marketplaceAbi } from "./marketplace-abi";
 
 export async function readErc721Owner(client:PublicClient,nft:Address,token:bigint):Promise<Address>{
@@ -25,4 +25,17 @@ export async function inspectListing(client:PublicClient,market:Address,nft:Addr
   if(all)return {needsApproval:false};
   const approved=await client.readContract({address:nft,abi:erc721Abi,functionName:"getApproved",args:[token]});
   return {needsApproval:approved.toLowerCase()!==market.toLowerCase()};
+}
+
+
+export async function loadListingMarketplace(chainId: number, legacy = false, signal?: AbortSignal): Promise<Address> {
+  const response = await fetch(`/api/indexer?chainId=${chainId}&view=config${legacy ? "&legacy=1" : ""}`, {
+    cache: "no-store",
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(10_000)]) : AbortSignal.timeout(10_000),
+  });
+  const config = await response.json() as { configured?: boolean; marketplaceAddress?: string };
+  if (!response.ok || !config.configured || !config.marketplaceAddress || !isAddress(config.marketplaceAddress, { strict: false }) || config.marketplaceAddress === zeroAddress) {
+    throw new Error("The marketplace contract is unavailable on this network. Refresh and try again.");
+  }
+  return config.marketplaceAddress;
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { loadListingMarketplace } from "@/lib/prepare-listing";
+
 import { useState } from "react";
 import Image from "next/image";
 import { erc1155Abi, formatEther, isAddress, maxUint256, type Address } from "viem";
@@ -14,7 +16,6 @@ const quantityOf = (value: string) => /^[1-9]\d{0,77}$/.test(value) && BigInt(va
 
 export function ProfileEditionListingFlow({ chainId, collection, items, onRemove, onClear }: Props) {
   const chain = getMarketplaceChain(chainId);
-  const market = chain.marketplaceAddress as Address;
   const { address } = useAccount();
   const client = usePublicClient({ chainId });
   const transaction = useMarketplaceTransaction(chainId);
@@ -43,6 +44,7 @@ export function ProfileEditionListingFlow({ chainId, collection, items, onRemove
     setError("");
     const confirmed: Array<{ tokenId: string; hash: string }> = [];
     const success = await transaction.run("Edition listings", async send => {
+      const market = await loadListingMarketplace(chainId);
       const version = await client.readContract({ address: market, abi: marketplaceAbi, functionName: "marketplaceVersion" });
       if (version < 4n) throw new Error("Edition listings are not supported on this marketplace.");
       if (new Set(items.map(item => item.tokenId)).size !== items.length || items.some(item => item.contractAddress.toLowerCase() !== collection.toLowerCase())) throw new Error("Select unique editions from one collection.");

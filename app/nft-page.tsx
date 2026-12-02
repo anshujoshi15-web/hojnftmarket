@@ -13,7 +13,7 @@ import { useAccount, usePublicClient, useReadContract } from "wagmi";
 import { favoriteId, useFavorite } from "./favorites";
 import { getMarketplaceChain, isMarketplaceChainId, tokenUrl, transactionUrl, type MarketplaceChainId } from "@/lib/marketplace-chains";
 import { marketplaceAbi, parseNativeAmount, type IndexedOffer } from "@/lib/marketplace-abi";
-import { inspectListing } from "@/lib/prepare-listing";
+import { inspectListing, loadListingMarketplace } from "@/lib/prepare-listing";
 import { TransactionStatus, useMarketplaceTransaction } from "./components/use-marketplace-transaction";
 import { OffersPanel } from "./components/offers-panel";
 import { EditionTrading } from "./components/edition-trading";
@@ -50,7 +50,16 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
   const thumbnailStripRef=useRef<HTMLDivElement>(null);
   const[walletCollectionLoading,setWalletCollectionLoading]=useState(false);
   const[walletCollectionMessage,setWalletCollectionMessage]=useState("");
-  const marketplaceAddress=(indexer?.marketplaceAddress??(legacy?zeroAddress:chain.marketplaceAddress)) as Address;
+  const [marketConfig, setMarketConfig] = useState<{key: string; address: Address}>();
+  const configKey = `${marketChainId}:${legacy}`;
+  const marketplaceAddress = marketConfig?.key === configKey ? marketConfig.address : zeroAddress;
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadListingMarketplace(marketChainId, legacy, controller.signal)
+      .then(address => { if (!controller.signal.aborted) setMarketConfig({key: configKey, address}); })
+      .catch(() => { if (!controller.signal.aborted) setMarketConfig({key: configKey, address: zeroAddress}); });
+    return () => controller.abort();
+  }, [marketChainId, legacy, configKey]);
   const[error,setError]=useState("");
   const[status,setStatus]=useState("");
   const[copied,setCopied]=useState(false);
@@ -180,7 +189,7 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
       if(directListing.price===0n)return null;
       return {...indexed,id:indexed?.id??`${marketChainId}:${contract.toLowerCase()}:${tokenId}`,chainId:marketChainId,nftAddress:contract as Address,tokenId,seller:directListing.seller,price:String(directListing.price),transactionHash:indexed?.transactionHash??"0x",updatedBlock:indexed?.updatedBlock??0};
     }
-    return indexed??null;
+    return indexer?.stale ? null : indexed??null;
   },[indexer,contract,tokenId,directListing,isEdition,marketChainId]);
   const activity=useMemo(()=>indexer?.activity.filter(item=>item.nftAddress?.toLowerCase()===contract.toLowerCase()&&item.tokenId===tokenId)??[],[indexer,contract,tokenId]);
   const relatedItems=walletCollectionItems.filter(item=>item.tokenId!==tokenId);
@@ -242,9 +251,12 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
   async function listForSale(){
     if(!address||!publicClient||!validListPrice||listPending||(listing&&!editingPrice))return;
     const ok=await transaction.run("Listing",async send=>{
+      const confirmedMarket = await loadListingMarketplace(marketChainId, legacy);
+      if (confirmedMarket.toLowerCase() !== marketplaceAddress.toLowerCase()) throw new Error("Marketplace configuration changed. Reload the NFT before listing.");
       const amount=parseNativeAmount(listPrice);
       if(editingPrice&&listing){
-        if(marketVersion&&marketVersion>=4n){
+        const version = await publicClient.readContract({address: confirmedMarket, abi: marketplaceAbi, functionName: "marketplaceVersion"});
+        if(version>=4n){
           await send({address:marketplaceAddress,abi:marketplaceAbi,functionName:"updateListing",args:[nftAddress,parsedTokenId,amount]},"Price update");
           refreshTrading();return;
         }
@@ -350,7 +362,7 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
 
         {isEdition&&<div className="royal-nft-edition-supply"><span>EDITIONS MINTED</span><strong>{editionSupply===undefined?"Unavailable":editionSupply.toLocaleString()}</strong></div>}
 
-        {!marketplaceLive?<div className="royal-nft-action-section"><div className="royal-not-listed"><span>MARKETPLACE STATUS</span><strong>Coming soon on {chain.name}</strong></div><p>You can view this NFT, but HOJ listing, buying, and offers are not yet available on this network.</p></div>:indexer?.stale?<div className="royal-nft-action-section"><p role="status">{indexer.syncError}</p><button type="button" onClick={refreshTrading}>Refresh live trading</button></div>:isEdition?<EditionTrading chainId={marketChainId} market={marketplaceAddress} nft={nftAddress} tokenId={parsedTokenId} listings={indexer?.listings.filter(item=>item.nftAddress.toLowerCase()===contract.toLowerCase()&&item.tokenId===tokenId)??[]} offers={indexer?.offers?.filter(item=>item.nftAddress.toLowerCase()===contract.toLowerCase()&&item.tokenId===tokenId)??[]} collectionFloorWei={collectionFloorWei} completeFloor={completeFloor} onChanged={refreshTrading}/>:<div className="royal-nft-action-section">
+        {!marketplaceLive?<div className="royal-nft-action-section"><div className="royal-not-listed"><span>MARKETPLACE STATUS</span><strong>Coming soon on {chain.name}</strong></div><p>You can view this NFT, but HOJ listing, buying, and offers are not yet available on this network.</p></div>:marketplaceAddress===zeroAddress?<div className="royal-nft-action-section" role="status">{marketConfig?.key===configKey?"Marketplace configuration could not be loaded. Refresh the page to retry.":"Loading marketplace configuration…"}</div>:indexer?.stale&&(isEdition||!directListing)?<div className="royal-nft-action-section"><p role="status">{indexer.syncError}</p><button type="button" onClick={refreshTrading}>Refresh live trading</button></div>:isEdition?<EditionTrading chainId={marketChainId} market={marketplaceAddress} nft={nftAddress} tokenId={parsedTokenId} listings={indexer?.listings.filter(item=>item.nftAddress.toLowerCase()===contract.toLowerCase()&&item.tokenId===tokenId)??[]} offers={indexer?.offers?.filter(item=>item.nftAddress.toLowerCase()===contract.toLowerCase()&&item.tokenId===tokenId)??[]} collectionFloorWei={collectionFloorWei} completeFloor={completeFloor} onChanged={refreshTrading}/>:<div className="royal-nft-action-section">
           {listing?<>
             <div className="royal-current-price">
               <span>CURRENT PRICE</span>
@@ -568,6 +580,7 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
           <p className="royal-listing-note">Listing remains active until it sells or you cancel it. Creator royalties, if supported by the NFT contract, are deducted when it sells.</p>
           {editingPrice&&(!marketVersion||marketVersion<4n)&&<p className="royal-listing-note">This marketplace changes prices in two transactions: cancel the current listing, then list at the new price. If the second step is rejected, the NFT remains unlisted.</p>}
 
+          <TransactionStatus transaction={transaction}/>
           <div className="royal-modal-actions">
             <button onClick={()=>setShowListModal(false)} disabled={listPending}>Cancel</button>
             <button className="royal-primary" onClick={listForSale} disabled={!validListPrice||listPending}>{listPending?"Confirming…":"Approve & list"}</button>
@@ -576,7 +589,7 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
       </div>
     </div>}
 
-    <TransactionStatus transaction={transaction}/>
+    {!showListModal&&<TransactionStatus transaction={transaction}/>}
     {status&&<div className="royal-toast" role="status"><ShieldCheck size={18}/><span>{status}</span><button onClick={()=>setStatus("")} aria-label="Dismiss">×</button></div>}
   </main>;
 }

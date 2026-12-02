@@ -20,6 +20,10 @@ export async function GET(request:Request){
   const selected=legacy&&old?old:config;
   if(legacy&&!old)return Response.json({...base,configured:false,listings:[],collections:[],activity:[],offers:[],sync:null},{status:404});
   if(!isAddress(selected.address,{strict:false})||!/^\d+$/.test(selected.deployBlock))return Response.json({...base,configured:false,listings:[],collections:[],activity:[],offers:[],sync:null});
+  if(query.get("view")==="config")return Response.json(
+    {...base,configured:true,marketplaceAddress:selected.address},
+    {headers:{"cache-control":"no-store"}},
+  );
   try{
     const result=await loadMarketplaceIndex(selected,runtime.DB);
     if(discoverOnly){
