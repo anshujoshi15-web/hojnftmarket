@@ -1357,3 +1357,20 @@ body :is(main, .court-topbar) :is(input, select, textarea) {
 .aura-profile-preview > a { margin: 8px 8px 0 0; }
 
 .hoj-listing-check { color: var(--aura-text); font-size: 12px; line-height: 1.5; }
+
+.royal-portal-market .market-toolbar { align-items: center; margin-bottom: 10px; }
+.royal-portal-market .market-toolbar > label.market-item-search { min-height: 44px; flex: 1 1 260px; }
+.royal-portal-market .market-network-controls { flex: 0 1 auto; }
+.royal-portal-market .market-network-picker > span { display: none; }
+.royal-portal-market .market-network-picker select { min-height: 42px; max-width: 100%; }
+.royal-portal-market .market-toolbar :is(.filter-toggle, .market-cart-button, .sort-control, .market-view-toggle button) { min-height: 44px; }
+.royal-portal-market .market-result-count { display: block; margin-bottom: 12px; }
+.royal-portal-market .market-visible-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.royal-portal-market .market-visible-actions > :is(a,button) { display: inline-flex; align-items: center; justify-content: center; gap: 5px; width: auto; min-height: 36px; margin: 0; padding: 6px 8px; border: 1px solid #c5a15c55; border-radius: 6px; font-size: 12px; }
+.royal-portal-market .market-visible-actions > .nft-card-buy-now { flex: 1 0 100%; }
+.aura-profile-page .aura-profile-primary-search { margin-top: 16px; max-width: 480px; min-height: 44px; }
+@media (max-width: 700px) {
+  .royal-portal-market .market-toolbar > label.market-item-search { flex-basis: 100%; }
+  .royal-portal-market .market-visible-actions > :is(a,button) { min-height: 44px; }
+  .aura-profile-page .aura-profile-primary-search { max-width: none; }
+}

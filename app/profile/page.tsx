@@ -141,7 +141,7 @@ export default function ProfilePage() {
     return () => { controller.abort(); window.clearInterval(timer); };
   }, [address]);
   const [density,setDensity]=useState<"compact"|"comfortable">("compact");
-  const [profileFilters,setProfileFilters]=useState(true);
+  const [profileFilters,setProfileFilters]=useState(false);
   const [copyStatus,setCopyStatus]=useState("");
   const [collectionFilter,setCollectionFilter]=useState("all");
   const [missingContract,setMissingContract]=useState("");
@@ -491,6 +491,10 @@ export default function ProfilePage() {
         </button>
       </section>
 
+        {(activeTab==="portfolio"||activeTab==="listings")&&<label className="nft-inline-search profile-nft-search aura-profile-primary-search">
+          <Search size={17} aria-hidden="true"/>
+          <input type="search" value={nftQuery} onChange={event=>setNftQuery(event.target.value)} aria-label="Search your NFTs" placeholder="Search your NFTs"/>
+        </label>}
       <div className="aura-profile-toolbar"><button type="button" onClick={()=>setProfileFilters(open=>!open)} aria-expanded={profileFilters} aria-controls="aura-profile-filters"><SlidersHorizontal size={16}/> Filters</button>
         <button type="button" aria-pressed={selectedChain === "all"} onClick={() => {setCollectionFilter("all");chooseNetwork("all");}}>All networks</button>
         {activeTab === "portfolio" && <div role="group" aria-label="Collection view">
@@ -533,10 +537,6 @@ export default function ProfilePage() {
             <option value="not-listed">Not Listed</option>
           </select>
         </div>}
-        {(activeTab==="portfolio"||activeTab==="listings")&&<label className="nft-inline-search profile-nft-search">
-          <Search size={17} aria-hidden="true"/>
-          <input type="search" value={nftQuery} onChange={event=>setNftQuery(event.target.value)} aria-label="Search your NFTs" placeholder="Search your NFTs"/>
-        </label>}
         {activeTab==="portfolio"&&<label className="royal-filter-group"><span>Collection</span><select value={collectionFilter} onChange={event=>setCollectionFilter(event.target.value)}><option value="all">All collections</option>{profileCollections.map(collection=><option key={collection.key} value={collection.key}>{collection.name}</option>)}</select></label>}
       </section>
 

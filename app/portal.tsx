@@ -306,19 +306,16 @@ export function MarketView({data,loading,account,advancedMarketplace,legacy,onBu
   return <>
     <section className="market-toolbar">
       <div className="market-heading"><h1>{legacy?"Earlier marketplace":"Market"}</h1><p>Browse NFTs listed for sale across supported networks.</p></div>
+      <label className="market-item-search"><Search size={17}/><input value={search} onChange={event=>setSearch(event.target.value)} placeholder="Artwork, collection, or token ID…" aria-label="Search artwork, collection, token ID or contract"/></label>
+      {onNetworkChange&&<div className="market-network-controls" role="group" aria-label="Browse network">
+        <label className="market-network-picker">
+          <span>Choose network</span>
+          <select aria-label="Browse network" value={allNetworks?"all":data.chainId} onChange={event=>onNetworkChange(event.target.value==="all"?"all":Number(event.target.value) as MarketplaceChainId)}>{combined&&<option value="all">All networks</option>}{Object.values(marketplaceChains).map(network=><option key={network.id} value={network.id}>{network.name} · {network.currency}</option>)}</select>
+        </label>
+      </div>}
       <button className={`filter-toggle ${filtersOpen?"active":""}`} onClick={()=>setFiltersOpen(value=>!value)} aria-expanded={filtersOpen}>
         <SlidersHorizontal size={17}/> Filters
       </button>
-      <label className="market-item-search"><Search size={17}/><input value={search} onChange={event=>setSearch(event.target.value)} placeholder="Artwork, collection, or token ID…" aria-label="Search artwork, collection, token ID or contract"/></label>
-      {onNetworkChange&&<div className="market-network-controls" role="group" aria-label="Browse network">
-        {combined&&<button type="button" aria-pressed={allNetworks} onClick={()=>onNetworkChange("all")}>All</button>}
-        {[137,8453,5042].map(id=>{const network=getMarketplaceChain(id as MarketplaceChainId);return <button type="button" key={id} aria-pressed={!allNetworks&&data.chainId===id} onClick={()=>onNetworkChange(network.id)}>{network.name} {allNetworks&&<small>{data.listings.filter(item=>item.chainId===id).length}</small>}</button>;})}
-        <label className="market-network-picker">
-          <span>Choose network</span>
-          <select value={allNetworks?"all":data.chainId} onChange={event=>onNetworkChange(event.target.value==="all"?"all":Number(event.target.value) as MarketplaceChainId)}>{combined&&<option value="all">All networks</option>}{Object.values(marketplaceChains).map(network=><option key={network.id} value={network.id}>{network.name} · {network.currency}</option>)}</select>
-        </label>
-      </div>}
-      <span className="market-result-count" role="status">{shown.length.toLocaleString()} items</span>
       <div className="market-view-toggle" role="group" aria-label="Results layout">
         <button type="button" aria-pressed={layout==="grid"} onClick={()=>setLayout("grid")}><Grid2X2 size={14} aria-hidden="true"/> Grid</button>
         <button type="button" aria-pressed={layout==="list"} onClick={()=>setLayout("list")}><List size={14} aria-hidden="true"/> List</button>
@@ -326,6 +323,7 @@ export function MarketView({data,loading,account,advancedMarketplace,legacy,onBu
       {!allNetworks&&<label className="sort-control"><span>Sort by</span><select value={sort} onChange={event=>setSort(event.target.value as "newest"|"low"|"high")} aria-label="Sort NFTs"><option value="newest">Recently listed</option><option value="low">Price: low to high</option><option value="high">Price: high to low</option></select><ChevronDown size={14}/></label>}
       {combined?<Link href="/cart" className="market-cart-button" aria-label="Open cart"><ShoppingCart size={17}/></Link>:<button className={`market-cart-button ${cart.length?"has-items":""}`} onClick={()=>setCartOpen(true)} aria-label={`Open cart with ${cart.length} items`}><ShoppingCart size={17}/><span>Cart</span><b>{cart.length}</b></button>}
     </section>
+      <span className="market-result-count" role="status">{shown.length.toLocaleString()} items</span>
     <div className="market-filter-chips" aria-label="Active filters">
       {search&&<button onClick={()=>setSearch("")}>Search: {search} ×</button>}
       {collection!=="all"&&<button onClick={()=>setCollection("all")}>{collectionName(collection)} ×</button>}
@@ -390,7 +388,6 @@ function MarketListingCard({item,currency,chain,legacy,account,onBuy,inCart,onTo
     <Link href={href} className={`market-listing-art ${showArt?"has-image":""}`}>
       {video?<NftCardVideo src={video} poster={nft?.imageUrl} label={nft?.name??`NFT #${item.tokenId}`} style={{width:"100%",height:"100%",objectFit:"contain"}} onError={()=>setFailedArt(current=>[...current,video])}/>:art?<Image src={art} alt={nft?.name??`NFT #${item.tokenId}`} fill unoptimized sizes="(max-width: 700px) 50vw, 220px" style={{objectFit:"contain"}} onError={()=>setFailedArt(current=>[...current,art])}/>:<><span>{chain} · {item.tokenType??"ERC-721"}</span><strong>#{item.tokenId}</strong><i>Artwork unavailable</i></>}
     </Link>
-    <button className="market-preview-button" onClick={()=>previewRef.current?.showModal()} aria-label={`Preview ${nft?.name??`token ${item.tokenId}`}`}>Quick look</button>
     <dialog ref={previewRef} className="market-art-preview" aria-label={nft?.name??`Token ${item.tokenId}`} onClick={event=>{if(event.target===event.currentTarget)previewRef.current?.close();}}>
       <button className="market-preview-close" onClick={()=>previewRef.current?.close()} aria-label="Close artwork preview"><X size={20}/></button>
       {art&&<img src={art} alt={nft?.name??`Token ${item.tokenId}`}/>}
@@ -401,11 +398,11 @@ function MarketListingCard({item,currency,chain,legacy,account,onBuy,inCart,onTo
       <button className={`market-favorite ${saved.favorite?"active":""}`} onClick={saved.toggle} aria-label={saved.favorite?"Remove from favorites":"Add to favorites"}><Heart size={15} fill={saved.favorite?"currentColor":"none"}/></button>
       <small>{nft?.collection??short(item.nftAddress)}</small>
       <div className="market-card-price"><span className="market-chain-badge" data-chain={item.chainId}>{chain}</span><strong>{formatEther(BigInt(item.price))} {currency}{item.tokenType==="ERC-1155"&&" / edition"}<UsdEstimate wei={item.price} currency={currency}/></strong></div>
-      <details className="market-listing-trade">
-        <summary>Trading options</summary>
-        <div className="market-card-actions"><Link href={href}>View NFT <ArrowUpRight size={13}/></Link>{onToggleCart&&item.tokenType!=="ERC-1155"&&<button className={inCart?"active":""} onClick={onToggleCart} aria-label={inCart?"Remove from cart":"Add to cart"}><ShoppingCart size={14}/>{inCart?"Added":"Add"}</button>}</div>
+      <div className="market-card-actions market-visible-actions">
         {BigInt(item.price)>0n&&!isSeller&&(!onBuy||item.tokenType==="ERC-1155"?<Link className="nft-card-buy-now" href={href}>Buy now <ArrowUpRight size={15}/></Link>:account?<button className="nft-card-buy-now" onClick={onBuy}>Buy now <ArrowUpRight size={15}/></button>:<ConnectButton.Custom>{({openConnectModal})=><button className="nft-card-buy-now" onClick={openConnectModal}>Buy now <ArrowUpRight size={15}/></button>}</ConnectButton.Custom>)}
-      </details>
+        <button className="market-preview-button" onClick={()=>previewRef.current?.showModal()} aria-label={`Preview ${nft?.name??`token ${item.tokenId}`}`}>Quick look</button>
+        {onToggleCart&&item.tokenType!=="ERC-1155"&&<button className={inCart?"active":""} onClick={onToggleCart} aria-label={inCart?"Remove from cart":"Add to cart"}><ShoppingCart size={14}/>{inCart?"Added":"Add"}</button>}
+      </div>
     </div>
   </article>
 }
