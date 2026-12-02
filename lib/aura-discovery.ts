@@ -1,3 +1,5 @@
+import { nftGuides } from "./nft-guides";
+
 export const siteOrigin = "https://aura.thehouseofjoshi.com";
 export const siteName = "Aura by Joshi";
 export const supportEmail = "support@thehouseofjoshi.com";
@@ -28,6 +30,7 @@ export const publicPages = [
   ["/faq", "FAQ", "Read answers to common marketplace questions."],
   ["/help-centre", "Help Centre", "Find marketplace guides and assistance."],
   ["/learn", "Learn", "Explore learning resources for collectors."],
+  ...nftGuides.map(guide => [`/learn/${guide.slug}`, guide.title, guide.description] as const),
   ["/protocol", "Protocol", "Learn how the marketplace works."],
   ["/resources", "Resources", "Find marketplace resources and related projects."],
   ["/support", "Support", "Get help with marketplace questions."],

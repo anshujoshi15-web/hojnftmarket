@@ -109,7 +109,7 @@ function DiscoverNftCard({nft,onExpand}:{nft:IndexedListing;onExpand:(url:string
   </div>;
 }
 
-export default function Home() {
+export default function Home({ children }: { children?: import("react").ReactNode } = {}) {
   const [featuredNFTs, setFeaturedNFTs] = useState<IndexedListing[]>([]);
   const [randomNftsByChain,setRandomNftsByChain]=useState<Partial<Record<MarketplaceChainId,IndexedListing[]>>>({});
   const [visibleCountByChain,setVisibleCountByChain]=useState<Partial<Record<MarketplaceChainId,number>>>({});
@@ -338,6 +338,7 @@ export default function Home() {
           </div>
         </div>
       )}
+      {children}
     </main>
   );
 }

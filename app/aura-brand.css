@@ -1374,3 +1374,14 @@ body :is(main, .court-topbar) :is(input, select, textarea) {
   .royal-portal-market .market-visible-actions > :is(a,button) { min-height: 44px; }
   .aura-profile-page .aura-profile-primary-search { max-width: none; }
 }
+
+.aura-learn { max-width: 1080px; margin-inline: auto; padding: clamp(24px, 5vw, 64px) clamp(16px, 4vw, 48px); }
+.aura-learn h1 { margin-block: 20px; font-size: clamp(32px, 6vw, 54px); }
+.aura-learn h2 { font-size: clamp(19px, 3vw, 24px); margin-bottom: 8px; }
+.aura-learn p { max-width: 70ch; line-height: 1.75; }
+.aura-learn a { color: #e6c478; }
+.aura-learn a:hover { text-decoration: underline; }
+.aura-learn article section, .aura-learn nav { margin-block: 24px; }
+.aura-learn li { margin-block: 10px; }
+.aura-learn-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 16px; margin-block: 24px; }
+.aura-learn-grid article { border: 1px solid #c5a15c55; border-radius: 10px; background: #14120e; padding: 20px; }
