@@ -36,7 +36,7 @@ export function CombinedMarket({ initialChain }: { initialChain?: number }) {
         const chain = getMarketplaceChain(chainId);
         const empty = { chainId, chain: chain.name, currency: chain.currency, explorerUrl: chain.explorerUrl, configured: true, listings: [], activity: [] };
         try {
-          const response = await fetch(`/api/indexer?chainId=${chainId}&view=discover${legacy ? "&legacy=1" : ""}`, { signal: controller.signal, cache: "no-store" });
+          const response = await fetch(`/api/indexer?chainId=${chainId}&view=discover${legacy ? "&legacy=1" : ""}`, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]) });
           const body = await response.json() as MarketData;
           result = !response.ok || body.stale
             ? { ...empty, syncError: legacy && response.status === 404 ? null : body.syncError ?? "Listings are temporarily unavailable." }

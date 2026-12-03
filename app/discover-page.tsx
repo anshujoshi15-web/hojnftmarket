@@ -1,5 +1,7 @@
 "use client";
 
+import { useCardMetadata } from "./components/nft-card-metadata";
+
 import { ArrowUpRight, Search, ImageIcon, Maximize2, X } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
@@ -42,7 +44,7 @@ function FeaturedArtwork({ listing, media, metadataLoaded, onExpand }: { listing
   const [failedUrls,setFailedUrls]=useState<string[]>([]);
   const resolver=`/api/nft-image?chainId=${listing.chainId}&contract=${listing.nftAddress}&tokenId=${listing.tokenId}`;
   const video=media?.videoUrl&&!failedUrls.includes(media.videoUrl)?media.videoUrl:null;
-  const image=[media?.imageUrl,resolver].find(url=>url&&!failedUrls.includes(url));
+  const image=[resolver,media?.imageUrl].find(url=>url&&!failedUrls.includes(url));
   const fail=(url:string)=>setFailedUrls(current=>current.includes(url)?current:[...current,url]);
   if(video)return <NftCardVideo src={video} poster={media?.imageUrl} label={`NFT #${listing.tokenId}`} className="royal-featured-artwork" onError={()=>fail(video)}/>;
   if(!image)return <div className="royal-nft-placeholder"><ImageIcon size={36} aria-label={metadataLoaded?"Artwork unavailable":"Loading artwork"}/></div>;
@@ -84,19 +86,10 @@ function randomFourNfts(listings:IndexedListing[],retained:IndexedListing[]=[]):
 }
 
 function DiscoverNftCard({nft,onExpand}:{nft:IndexedListing;onExpand:(url:string)=>void}){
-  const [metadata,setMetadata]=useState<{name?:string|null;collection?:string|null;imageUrl?:string|null;videoUrl?:string|null}|null>(null);
-  const [metadataLoaded,setMetadataLoaded]=useState(false);
+  const { ref, metadata, loaded: metadataLoaded } = useCardMetadata(nft);
   const chain=getMarketplaceChain(nft.chainId);
   const href=`/nft/${nft.chainId}/${nft.nftAddress}/${nft.tokenId}${nft.legacy?"?legacy=1":""}`;
-  useEffect(()=>{
-    const controller=new AbortController();
-    queueMicrotask(()=>setMetadataLoaded(false));
-    void fetch(`/api/nft?chainId=${nft.chainId}&contract=${nft.nftAddress}&tokenId=${nft.tokenId}`,{signal:controller.signal})
-      .then(response=>response.ok?response.json() as Promise<{name?:string|null;collection?:string|null;imageUrl?:string|null;videoUrl?:string|null}>:null)
-      .then(data=>{setMetadata(data);setMetadataLoaded(true);}).catch(()=>{if(!controller.signal.aborted)setMetadataLoaded(true);});
-    return()=>controller.abort();
-  },[nft.chainId,nft.nftAddress,nft.tokenId]);
-  return <div className="nft-card-with-action">
+  return <div ref={ref} className="nft-card-with-action">
     <Link href={href} className="royal-nft-card">
       <div className="royal-nft-image"><FeaturedArtwork listing={nft} media={metadata} metadataLoaded={metadataLoaded} onExpand={onExpand}/><div className="royal-nft-overlay"><span className="royal-quick-view" aria-hidden="true"><Search size={20}/></span></div></div>
       <div className="royal-nft-info">
@@ -214,7 +207,7 @@ export default function Home({ children }: { children?: import("react").ReactNod
       await Promise.allSettled(feeds.filter(feed => onlyChainId === undefined || feed.chainId === onlyChainId).map(async ({chainId,legacy}) => {
         const feedKey = `${chainId}:${legacy ? "legacy" : "current"}`;
         try {
-          const res = await fetch(`/api/indexer?chainId=${chainId}&view=discover${legacy ? "&legacy=1" : ""}`, { cache: "no-store" });
+          const res = await fetch(`/api/indexer?chainId=${chainId}&view=discover${legacy ? "&legacy=1" : ""}`, { signal: AbortSignal.timeout(20000) });
           const data = await res.json() as IndexerResponse;
           if (!mounted) return;
           const issue = legacy && res.status === 404 ? undefined

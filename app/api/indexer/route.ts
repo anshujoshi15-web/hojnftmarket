@@ -1,11 +1,20 @@
 import { env } from "@runtime-env";
-import { isAddress } from "viem";
+import { createPublicClient, erc721Abi, fallback, http, isAddress, type Address } from "viem";
 import { isMarketplaceChainId } from "@/lib/marketplace-chains";
 import { chainConfig, legacyChainConfig, type RuntimeEnv } from "@/lib/server-marketplace-config";
-import { loadMarketplaceIndex } from "@/lib/marketplace-index";
+import { parseCartId } from "@/lib/cart-listings";
+import { marketplaceAbi } from "@/lib/marketplace-abi";
+import { loadMarketplaceIndex, mapLimit } from "@/lib/marketplace-index";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
+
+const discoverCache = new Map<string, { body: string; expires: number }>();
+const discoverHeaders = {
+  "content-type": "application/json",
+  "cache-control": "public, max-age=10, s-maxage=30",
+};
+
 export async function GET(request:Request){
   const query=new URL(request.url).searchParams;
   const chainId=Number(query.get("chainId")??109);
@@ -24,15 +33,54 @@ export async function GET(request:Request){
     {...base,configured:true,marketplaceAddress:selected.address},
     {headers:{"cache-control":"no-store"}},
   );
+  if (query.get("view") === "cart") {
+    const ids = [...new Set(query.getAll("id"))];
+    if (ids.length > 12 || ids.some(id => !parseCartId(id, chainId))) {
+      return Response.json({ error: "Invalid cart items." }, { status: 400 });
+    }
+    const market = selected.address as Address;
+    const urls = [...new Set([selected.rpcUrl, selected.fallbackRpcUrl].filter((url): url is string => !!url))];
+    const client = createPublicClient({ transport: fallback(urls.map(url => http(url, { timeout: 2200, retryCount: 0, batch: true })), { retryCount: 0 }) });
+    const issues: Record<string, string> = {};
+    const checked = await mapLimit(ids, 6, async id => {
+      const { nftAddress, tokenId } = parseCartId(id, chainId)!;
+      const token = BigInt(tokenId);
+      try {
+        const listing = await client.readContract({ address: market, abi: marketplaceAbi, functionName: "getListing", args: [nftAddress, token] });
+        if (!listing.price) { issues[id] = "Listing no longer available."; return null; }
+        const [owner, approved, operator] = await Promise.all([
+          client.readContract({ address: nftAddress, abi: erc721Abi, functionName: "ownerOf", args: [token] }),
+          client.readContract({ address: nftAddress, abi: erc721Abi, functionName: "getApproved", args: [token] }),
+          client.readContract({ address: nftAddress, abi: erc721Abi, functionName: "isApprovedForAll", args: [listing.seller, market] }),
+        ]);
+        if (owner.toLowerCase() !== listing.seller.toLowerCase()) { issues[id] = "This NFT changed owners."; return null; }
+        if (!operator && approved.toLowerCase() !== market.toLowerCase()) { issues[id] = "Seller transfer approval is missing."; return null; }
+        return { id, chainId, nftAddress, tokenId, seller: listing.seller, price: String(listing.price), transactionHash: "0x", updatedBlock: 0 };
+      } catch {
+        issues[id] = "Could not verify this NFT. Refresh to retry.";
+        return null;
+      }
+    });
+    return Response.json({ ...base, configured: true, marketplaceAddress: market, listings: checked.filter(item => item !== null), issues, activity: [], sync: { caughtUp: true } }, { headers: { "cache-control": "no-store" } });
+  }
+  const discoverKey = `${chainId}:${selected.address.toLowerCase()}:${selected.deployBlock}:${legacy}`;
+  const cached = discoverOnly ? discoverCache.get(discoverKey) : undefined;
+  if (cached && cached.expires > Date.now()) return new Response(cached.body, { headers: discoverHeaders });
   try{
     const result=await loadMarketplaceIndex(selected,runtime.DB);
     if(discoverOnly){
-      return Response.json({
+      const body = JSON.stringify({
         chainId,configured:true,legacy,stale:result.stale,verifiedAt:result.verifiedAt,collections:result.collections,
         listings:result.listings.map(({id,chainId,nftAddress,tokenId,seller,price,transactionHash,createdBlock,updatedBlock,tokenType,quantity})=>({id,chainId,nftAddress,tokenId,seller,price,transactionHash,createdBlock,updatedBlock,tokenType,quantity,legacy})),
         activity:result.activity.filter(item=>item.eventType==="sold"||item.eventType==="offer_accepted").slice(0,20).map(({id,chainId,eventType,nftAddress,tokenId,seller,buyer,price,transactionHash,blockNumber,logIndex,timestamp})=>({id,chainId,eventType,nftAddress,tokenId,seller,buyer,price,transactionHash,blockNumber,logIndex,timestamp})),
         sync:{caughtUp:result.sync.caughtUp},syncError:result.syncError,
-      },{headers:{"cache-control":"public, max-age=0, s-maxage=60, stale-while-revalidate=60"}});
+      });
+      const healthy = !result.stale && !result.syncError && result.sync.caughtUp;
+      if (healthy) {
+        if (discoverCache.size >= 32) discoverCache.delete(discoverCache.keys().next().value!);
+        discoverCache.set(discoverKey, { body, expires: Date.now() + 15000 });
+      }
+      return new Response(body, { headers: healthy ? discoverHeaders : { "content-type": "application/json", "cache-control": "no-store" } });
     }
     if(listingsOnly){
       return Response.json({

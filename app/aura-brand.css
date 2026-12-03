@@ -1445,3 +1445,14 @@ body :is(main, .court-topbar) :is(input, select, textarea) {
 .aura-feature-panel li { margin-block: 8px; }
 .aura-feature-panel input { margin: 6px; }
 .aura-feature-panel h3 { overflow-wrap: anywhere; }
+
+.hoj-cart-row button.hoj-cart-accept-price {
+  display: inline-flex;
+  width: auto;
+  height: auto;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid #c5a15c55;
+  border-radius: 6px;
+  color: #e6c478;
+}

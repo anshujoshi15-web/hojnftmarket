@@ -1,5 +1,8 @@
 "use client";
 
+import { loadCardMetadata, useCardMetadata } from "./components/nft-card-metadata";
+
+import { fetchCartListings, parseCartId } from "@/lib/cart-listings";
 import { saveCartPrice, savedCartPrice } from "@/lib/cart-price";
 
 import { saveMarketSearch } from "./components/saved-market-searches";
@@ -43,7 +46,7 @@ function removePurchasedFromCart(chainId:MarketplaceChainId, purchasedIds:string
   }catch{/* A completed purchase must not fail because browser storage is unavailable. */}
 }
 
-function useIndexer(chainId:MarketplaceChainId,legacy=false) {
+function useIndexer(chainId:MarketplaceChainId,legacy=false,cartOnly=false) {
   const chain=getMarketplaceChain(chainId);
   const fallback=useMemo<IndexerData>(()=>({chainId,chain:chain.name,currency:chain.currency,explorerUrl:chain.explorerUrl,configured:chain.marketplaceStatus==="live",marketplaceAddress:legacy?undefined:chain.marketplaceAddress||undefined,listings:[],activity:[]}),[chainId,chain,legacy]);
   const [data,setData] = useState<IndexerData>(fallback);
@@ -55,10 +58,26 @@ function useIndexer(chainId:MarketplaceChainId,legacy=false) {
   const refresh=useCallback(async function refresh(force=false) {
     if(pendingChains.current.has(chainId)){if(force)queuedChains.current.add(chainId);return;}
     pendingChains.current.add(chainId);
-    try { const response=await fetch(`/api/indexer?chainId=${chainId}${legacy?"&legacy=1":""}`); const body=await response.json() as IndexerData;if(!response.ok)throw new Error(body.syncError??"Listings could not be loaded. Please retry.");if(selectedChain.current===chainId)setData(body); }
+    try {
+      if (cartOnly) {
+        const key = `hoj-market-cart:${chainId}${legacy ? ":legacy" : ""}`;
+        const stored: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
+        const ids = Array.isArray(stored) ? stored.filter((id): id is string => typeof id === "string" && parseCartId(id, chainId) !== null) : [];
+        const result = await fetchCartListings(chainId, legacy, ids);
+        if(selectedChain.current===chainId)setData({
+          ...fallback, configured: result.configured, marketplaceAddress: result.marketplaceAddress,
+          listings: result.listings.map(item => ({ ...item, chainId })), sync: { caughtUp: true },
+        });
+      } else {
+        const response=await fetch(`/api/indexer?chainId=${chainId}${legacy?"&legacy=1":""}`);
+        const body=await response.json() as IndexerData;
+        if(!response.ok)throw new Error(body.syncError??"Listings could not be loaded. Please retry.");
+        if(selectedChain.current===chainId)setData(body);
+      }
+    }
     catch(error){if(selectedChain.current===chainId)setData(current=>({...(current.chainId===chainId&&current.configured?current:fallback),syncError:error instanceof Error?error.message:"Indexer temporarily unavailable"}));}
     finally { pendingChains.current.delete(chainId); if(selectedChain.current===chainId)setLoading(false); if(queuedChains.current.delete(chainId))void refresh(); }
-  },[chainId,fallback,legacy]);
+  },[chainId,fallback,legacy,cartOnly]);
   useEffect(()=>{
     void refresh();
     const timer=window.setInterval(()=>{if(!document.hidden)void refresh();},MARKETPLACE_REFRESH_INTERVAL);
@@ -91,22 +110,15 @@ function useWalletNfts(address:string|undefined,chainId:MarketplaceChainId) {
   return {nfts,loading,error};
 }
 
-function useNftMetadata(listing: Listing | null) {
-  const [nft,setNft]=useState<WalletNft|null>(null);
-  const [loading,setLoading]=useState(false);
-  const [error,setError]=useState("");
-  useEffect(()=>{let active=true;void(async()=>{await Promise.resolve();if(!active)return;if(!listing){setNft(null);setError("");return;}setLoading(true);setError("");try{const response=await fetch(`/api/nft?contract=${listing.nftAddress}&tokenId=${listing.tokenId}&chainId=${listing.chainId}`);const body=await response.json() as WalletNft&{error?:string};if(!response.ok)throw new Error(body.error??"Could not load NFT metadata.");if(active)setNft(body);}catch(e){if(active)setError(e instanceof Error?e.message:"Could not load NFT metadata.");}finally{if(active)setLoading(false);}})();return()=>{active=false;};},[listing]);
-  return {nft,loading,error};
-}
 
-export function Portal({ view,legacy=false }: { view:View;legacy?:boolean }) {
+export function Portal({ view,legacy=false,cartOnly=false,initialChainId }: { view:View;legacy?:boolean;cartOnly?:boolean;initialChainId?:number }) {
   const walletChainId=useChainId();
-  const [selectedChainId,setSelectedChainId]=useState<MarketplaceChainId>(view==="market"?137:isMarketplaceChainId(walletChainId)?walletChainId:109);
+  const [selectedChainId,setSelectedChainId]=useState<MarketplaceChainId>(isMarketplaceChainId(initialChainId ?? 0) ? initialChainId as MarketplaceChainId : view==="market"?137:isMarketplaceChainId(walletChainId)?walletChainId:109);
   useEffect(()=>{const requested=Number(new URLSearchParams(window.location.search).get("chainId"));if(isMarketplaceChainId(requested))queueMicrotask(()=>setSelectedChainId(requested));},[]);
   const selectedChain=getMarketplaceChain(selectedChainId);
-  const { data,loading,refresh }=useIndexer(selectedChainId,legacy);
+  const { data,loading,refresh }=useIndexer(selectedChainId,legacy,cartOnly);
   const { address }=useAccount();
-  const walletNfts=useWalletNfts(address,selectedChainId);
+  const walletNfts=useWalletNfts(view === "account" ? address : undefined,selectedChainId);
   const transaction=useMarketplaceTransaction(selectedChainId);
   const publicClient=usePublicClient({chainId:selectedChainId});
   const addressForRead=data.marketplaceAddress ?? zeroAddress;
@@ -163,6 +175,7 @@ export function Portal({ view,legacy=false }: { view:View;legacy?:boolean }) {
     {view!=="market"&&<section className="royal-portal-hero"><label>Browse network <select value={selectedChainId} disabled={transaction.pending} onChange={event=>setSelectedChainId(Number(event.target.value) as MarketplaceChainId)}>{Object.values(marketplaceChains).map(network=><option key={network.id} value={network.id}>{network.name} · {network.currency}</option>)}</select></label><Link href="/" className="royal-back-link"><ArrowLeft size={14}/> House of Joshi</Link><span className="royal-section-no">{section}</span><h1>{title}</h1><p>{description}</p></section>}
     {(data.syncError||data.configured&&!data.sync?.caughtUp)&&<p className="royal-index-warning" role="status">{data.syncError??"Marketplace history is still syncing; some listings and offers may be missing."}</p>}
     <fieldset className="royal-transaction-fields royal-portal-content" disabled={transaction.pending||data.stale}>
+      {view==="market"&&cartOnly&&<Link className="royal-view-all" href="/cart">← Back to cart</Link>}
       {view==="market"&&<MarketView key={selectedChainId} onNetworkChange={chainId=>{if(chainId!=="all")setSelectedChainId(chainId);}} data={data} loading={loading} account={address} advancedMarketplace={advancedMarketplace} legacy={legacy} onBuy={buy} onBatchBuy={batchBuy} onOffer={makeOffer} onCancel={cancel} onRetry={()=>void refresh(true)}/>}
       {view==="activity"&&<ActivityView items={data.activity} loading={loading}/>}
       {view==="account"&&<AccountView connected={!!address} configured={!!data.marketplaceAddress} listings={mine} activity={data.activity} account={address} proceeds={proceeds ?? 0n} onCancel={cancel} onWithdraw={withdraw} currency={selectedChain.currency} walletNfts={walletNfts} chainId={selectedChainId} legacy={legacy}/>}
@@ -173,28 +186,28 @@ export function Portal({ view,legacy=false }: { view:View;legacy?:boolean }) {
 }
 
 function listingKey(item:Listing) { return `${item.chainId}:${item.nftAddress.toLowerCase()}:${item.tokenId}`; }
-const browseMetadata = new Map<string, WalletNft>();
-function useBrowseMetadata(items:Listing[]) {
-  const [metadata,setMetadata]=useState<Record<string,WalletNft>>({});
-  const [indexing,setIndexing]=useState(false);
-  useEffect(()=>{
-    const controller=new AbortController(); let cursor=0;
+function useBrowseMetadata(items: Listing[], searching: boolean) {
+  const [metadata, setMetadata] = useState<Record<string, Awaited<ReturnType<typeof loadCardMetadata>>>>({});
+  const [indexing, setIndexing] = useState(false);
+  useEffect(() => {
+    if (!searching || !items.length) return;
+    let active = true;
+    let cursor = 0;
     setIndexing(true);
-    async function worker(){
-      while(cursor<items.length&&!controller.signal.aborted){
-        const item=items[cursor++], key=listingKey(item);
-        let nft=browseMetadata.get(key);
-        if(!nft)try{
-          const response=await fetch(`/api/nft?contract=${item.nftAddress}&tokenId=${item.tokenId}&chainId=${item.chainId}`,{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(8000)])});
-          if(response.ok){nft=await response.json() as WalletNft;browseMetadata.set(key,nft);}
-        }catch{/* Contract and token search remain available if metadata is unavailable. */}
-        if(nft&&!controller.signal.aborted){const value=nft;setMetadata(current=>({...current,[key]:value}));}
+    async function worker() {
+      while (active && cursor < items.length) {
+        const item = items[cursor++];
+        const value = await loadCardMetadata(item);
+        if (active && value) setMetadata(current => ({ ...current, [listingKey(item)]: value }));
       }
     }
-    void Promise.all(Array.from({length:3},worker)).then(()=>{if(!controller.signal.aborted)setIndexing(false);});
-    return()=>controller.abort();
-  },[items]);
-  return {metadata,indexing};
+    void Promise.all(Array.from({ length: 4 }, worker)).then(() => { if (active) setIndexing(false); });
+    return () => { active = false; };
+  }, [items, searching]);
+  const remember = useCallback((key: string, value: NonNullable<Awaited<ReturnType<typeof loadCardMetadata>>>) => {
+    setMetadata(current => current[key] === value ? current : { ...current, [key]: value });
+  }, []);
+  return { metadata, remember, indexing: searching && indexing };
 }
 
 export function MarketView({data,loading,account,advancedMarketplace,legacy,onBuy,onBatchBuy,onOffer,onCancel,onRetry,onNetworkChange,combined=false}:{combined?:boolean;onNetworkChange?:(chainId:MarketplaceChainId | "all")=>void;data:IndexerData;loading:boolean;account?:`0x${string}`;advancedMarketplace:boolean;legacy:boolean;onBuy:(x:Listing)=>void;onBatchBuy:(items:Listing[])=>void;onOffer:(item:Listing,amount:string)=>void;onCancel:(x:Listing)=>void;onRetry?:()=>void}){
@@ -221,7 +234,8 @@ export function MarketView({data,loading,account,advancedMarketplace,legacy,onBu
   const[cartOpen,setCartOpen]=useState(false);
   const [visibleCount,setVisibleCount]=useState(24);
   const allNetworks=combined&&data.chain==="All networks";
-  const {metadata,indexing}=useBrowseMetadata(data.listings);
+  const [collectionSearch,setCollectionSearch]=useState("");
+  const {metadata,remember,indexing}=useBrowseMetadata(data.listings, Boolean(search.trim() || collectionSearch.trim()));
   const scrollRestored=useRef(false);
   useEffect(()=>{
     if(loading||!data.listings.length||scrollRestored.current)return;
@@ -302,7 +316,6 @@ export function MarketView({data,loading,account,advancedMarketplace,legacy,onBu
       window.dispatchEvent(new Event("hoj-cart-updated"));
     }catch{/* The existing cart is kept when storage is unavailable. */}
   }
-  const [collectionSearch,setCollectionSearch]=useState("");
   const collections=[...new Set(data.listings.map(item=>item.nftAddress.toLowerCase()))];
   const collectionName=(address:string)=>{const sample=data.listings.find(item=>item.nftAddress.toLowerCase()===address&&metadata[listingKey(item)]?.collection);return sample?metadata[listingKey(sample)].collection??short(address):short(address);};
   const query=search.trim().toLowerCase();
@@ -398,7 +411,7 @@ export function MarketView({data,loading,account,advancedMarketplace,legacy,onBu
             const network=getMarketplaceChain(item.chainId);
             const earlier=item.legacy??legacy;
             return <MarketListingCard key={`${item.chainId}:${earlier}:${item.id}`} item={item} currency={network.currency} chain={network.name} legacy={earlier}
-              account={account} onBuy={combined?undefined:()=>onBuy(item)} inCart={combined?combinedCart[combinedCartKey(item)]?.includes(item.id)??false:cartIds.includes(item.id)} onToggleCart={()=>combined?toggleCombinedCart(item):toggleCart(item)}/>;
+              onMetadata={remember} account={account} onBuy={combined?undefined:()=>onBuy(item)} inCart={combined?combinedCart[combinedCartKey(item)]?.includes(item.id)??false:cartIds.includes(item.id)} onToggleCart={()=>combined?toggleCombinedCart(item):toggleCart(item)}/>;
           })}
         </div><div ref={moreRef}/>{shown.length>visibleCount&&<button type="button" className="royal-view-all" onClick={()=>setVisibleCount(count=>count+24)}>Show more NFTs ({visibleCount} of {shown.length})</button>}</>:<div className="market-no-results"><Search size={24}/><h2>{loading?"Loading listings…":data.syncError&&!data.listings.length?"Listings could not be fully loaded":data.configured?data.listings.length?"No matching NFTs":"No active listings on this network":getMarketplaceChain(data.chainId).marketplaceStatus==="live"?`${data.chain} listings unavailable`:`${data.chain} marketplace coming soon`}</h2><p>{loading?"Reading the latest marketplace listings.":(data.listings.length?"Try a different search or collection filter.":data.syncError??(data.configured?"Choose another network or check back when an owner lists an NFT.":getMarketplaceChain(data.chainId).marketplaceStatus==="live"?"Marketplace configuration could not be loaded. Please retry.":"Trading will open after the marketplace contract is deployed."))}</p>{!loading&&data.syncError&&!data.listings.length&&onRetry?<button type="button" onClick={onRetry}>Retry listings</button>:data.listings.length>0&&<button type="button" onClick={clearFilters}>Clear filters</button>}</div>}
       </section>
@@ -408,13 +421,14 @@ export function MarketView({data,loading,account,advancedMarketplace,legacy,onBu
   </>
 }
 
-function MarketListingCard({item,currency,chain,legacy,account,onBuy,inCart,onToggleCart}:{item:Listing;currency:string;chain:string;legacy:boolean;account?:`0x${string}`;onBuy?:()=>void;inCart:boolean;onToggleCart?:()=>void}){
+function MarketListingCard({item,currency,chain,legacy,account,onBuy,inCart,onToggleCart,onMetadata}:{item:Listing;currency:string;chain:string;legacy:boolean;account?:`0x${string}`;onBuy?:()=>void;inCart:boolean;onToggleCart?:()=>void;onMetadata:(key:string,value:NonNullable<Awaited<ReturnType<typeof loadCardMetadata>>>)=>void}){
   const previewRef=useRef<HTMLDialogElement>(null);
-  const details=useNftMetadata(item);
-  const nft=details.nft;
+  const { ref: metadataRef, metadata: nft } = useCardMetadata(item);
+  const metadataKey = listingKey(item);
+  useEffect(() => { if (nft) onMetadata(metadataKey, nft); }, [metadataKey, nft, onMetadata]);
   const [failedArt,setFailedArt]=useState<string[]>([]);
   const fallback=`/api/nft-image?chainId=${item.chainId}&contract=${item.nftAddress}&tokenId=${item.tokenId}`;
-  const art=[nft?.imageUrl,fallback].find(url=>url&&!failedArt.includes(url));
+  const art=[fallback,nft?.imageUrl].find(url=>url&&!failedArt.includes(url));
   const video=nft?.videoUrl&&!failedArt.includes(nft.videoUrl)?nft.videoUrl:null;
   const showArt=!!(video||art);
   const saved=useFavorite(favoriteId(item.chainId,item.nftAddress,item.tokenId));
@@ -429,7 +443,7 @@ function MarketListingCard({item,currency,chain,legacy,account,onBuy,inCart,onTo
       {art&&<img src={art} alt={nft?.name??`Token ${item.tokenId}`}/>}
       <div><small>{nft?.collection??short(item.nftAddress)} · {chain}</small><h2>{nft?.name??`Token #${item.tokenId}`}</h2><p>Listed price: {formatEther(BigInt(item.price))} {currency}</p><p>Availability is checked again on the NFT page.</p><Link href={href}>View NFT <ArrowUpRight size={16}/></Link></div>
     </dialog>
-    <div className="market-listing-copy">
+    <div ref={metadataRef} className="market-listing-copy">
       <h2><Link href={href}>{nft?.name??`Token #${item.tokenId}`}</Link></h2>
       <button className={`market-favorite ${saved.favorite?"active":""}`} onClick={saved.toggle} aria-label={saved.favorite?"Remove from favorites":"Add to favorites"}><Heart size={15} fill={saved.favorite?"currentColor":"none"}/></button>
       <small>{nft?.collection??short(item.nftAddress)}</small>
