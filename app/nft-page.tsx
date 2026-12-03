@@ -1,6 +1,5 @@
 "use client";
 
-import { OpenSeaListingPanel } from "./components/opensea-listing";
 import { NftReportLink } from "./components/nft-report-link";
 
 import { saveCartPrice } from "@/lib/cart-price";
@@ -399,7 +398,6 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
             </div>
           </>}
         </div>}
-        {valid && <OpenSeaListingPanel key={`${marketChainId}:${contract}:${tokenId}`} chainId={marketChainId} contract={contract} tokenId={tokenId} houseListingSeller={listing?.seller ?? null} houseListingPending={false} externalOnly />}
         {valid && <NftReportLink chainId={marketChainId} contract={contract} tokenId={tokenId} />}
       </div>
     </div>
