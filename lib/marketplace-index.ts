@@ -484,5 +484,5 @@ async function buildIndex(config:Config,scope:string,db?:D1Database){
   });
   const active=verified.filter((item):item is Listing=>item!==null).sort((a,b)=>b.updatedBlock-a.updatedBlock);
   const caughtUp=start>safeLatest&&(!!db||fromBlock===deployBlock);
-  return {stale:false,verificationFailed,listings:active,collections:summarizeCollections(chainId,active),offers,activity:activity.sort((a,b)=>b.timestamp-a.timestamp||b.blockNumber-a.blockNumber||b.logIndex-a.logIndex).slice(0,100),sync:{safeLatest,syncedThrough:Math.min(start-1,safeLatest),caughtUp,logsProcessed},syncError:verificationFailed?"Some listings could not be verified and are hidden. Please retry.":scanError??(!caughtUp?"Indexing is incomplete; older listings and offers may not appear yet.":null)};
+  return {stale:false,verificationFailed,listings:active,collections:summarizeCollections(chainId,active),offers,activity:activity.sort((a,b)=>b.timestamp-a.timestamp||b.blockNumber-a.blockNumber||b.logIndex-a.logIndex).slice(0,100),sync:{safeLatest,syncedThrough:Math.min(start-1,safeLatest),caughtUp,logsProcessed},syncError:verificationFailed?"Some listings could not be verified and are hidden. Please retry.":scanError??null};
 }

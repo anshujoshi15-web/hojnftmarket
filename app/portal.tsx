@@ -173,7 +173,7 @@ export function Portal({ view,legacy=false,cartOnly=false,initialChainId }: { vi
 
   return <main className={`royal-portal-page royal-portal-${view}`}>
     {view!=="market"&&<section className="royal-portal-hero"><label>Browse network <select value={selectedChainId} disabled={transaction.pending} onChange={event=>setSelectedChainId(Number(event.target.value) as MarketplaceChainId)}>{Object.values(marketplaceChains).map(network=><option key={network.id} value={network.id}>{network.name} · {network.currency}</option>)}</select></label><Link href="/" className="royal-back-link"><ArrowLeft size={14}/> House of Joshi</Link><span className="royal-section-no">{section}</span><h1>{title}</h1><p>{description}</p></section>}
-    {(data.syncError||data.configured&&!data.sync?.caughtUp)&&<p className="royal-index-warning" role="status">{data.syncError??"Marketplace history is still syncing; some listings and offers may be missing."}</p>}
+    {data.syncError&&<p className="royal-index-warning" role="status">{data.syncError}</p>}
     <fieldset className="royal-transaction-fields royal-portal-content" disabled={transaction.pending||data.stale}>
       {view==="market"&&cartOnly&&<Link className="royal-view-all" href="/cart">← Back to cart</Link>}
       {view==="market"&&<MarketView key={selectedChainId} onNetworkChange={chainId=>{if(chainId!=="all")setSelectedChainId(chainId);}} data={data} loading={loading} account={address} advancedMarketplace={advancedMarketplace} legacy={legacy} onBuy={buy} onBatchBuy={batchBuy} onOffer={makeOffer} onCancel={cancel} onRetry={()=>void refresh(true)}/>}
