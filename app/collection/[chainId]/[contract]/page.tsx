@@ -1,5 +1,10 @@
 "use client";
 
+import { CollectionContractStatus } from "@/app/components/collection-contract-status";
+import { NftReportLink } from "@/app/components/nft-report-link";
+import { saveCartPrice } from "@/lib/cart-price";
+
+import { FollowCollection } from "@/app/components/followed-collections";
 import { ImageIcon, TrendingUp, Activity, Users, DollarSign, Zap, Clock, Heart, ExternalLink, Check, Grid3X3, List, ShoppingCart, Filter, Search, SlidersHorizontal, X, Maximize2 } from "lucide-react";
 import { useState, useEffect } from "react";
 import { getMarketplaceChain, type MarketplaceChainId } from "@/lib/marketplace-chains";
@@ -104,8 +109,6 @@ export default function CollectionPage({ params }: { params: Promise<{ chainId: 
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [sortBy, setSortBy] = useState<string>("recent");
   const [priceFilter, setPriceFilter] = useState("all");
-  const [followKey, setFollowKey] = useState("");
-  const [following, setFollowing] = useState(false);
   const [priceHistory, setPriceHistory] = useState<Array<{ date: string; price: string; event: string }>>([]);
   const [traitDistribution, setTraitDistribution] = useState<Array<{ traitType: string; value: string; count: number; percentage: number }>>([]);
   const [rarityRankings, setRarityRankings] = useState<Array<{ tokenId: string; rank: number; score: number }>>([]);
@@ -135,18 +138,12 @@ export default function CollectionPage({ params }: { params: Promise<{ chainId: 
     try {
       const stored = JSON.parse(window.localStorage.getItem(key) ?? "[]") as unknown;
       const existing = Array.isArray(stored) ? stored.filter((id): id is string => typeof id === "string") : [];
+      for (const item of sweepSelection) saveCartPrice(key, item.id, item.price);
       window.localStorage.setItem(key, JSON.stringify([...new Set([...existing, ...sweepSelection.map(item => item.id)])]));
-      window.location.assign(`/market?chainId=${collectionChainId}&cart=1`);
+      window.location.assign("/cart");
     } catch {
       window.alert("Could not save this sweep to your cart. Please try again.");
     }
-  }
-
-  function toggleFollow() {
-    if (!followKey) return;
-    const next = !following;
-    window.localStorage.setItem(followKey, next ? "1" : "0");
-    setFollowing(next);
   }
 
   async function shareCollection() {
@@ -168,9 +165,6 @@ export default function CollectionPage({ params }: { params: Promise<{ chainId: 
         setCollectionChainId(chainId as MarketplaceChainId);
         const contract = paramsValue.contract;
         setContractAddress(contract);
-        const key = `hoj:followed-collection:${chainId}:${contract.toLowerCase()}`;
-        setFollowKey(key);
-        setFollowing(window.localStorage.getItem(key) === "1");
         setCurrency(getMarketplaceChain(chainId as MarketplaceChainId).currency);
 
         console.log(`Loading collection data for contract ${contract} on chain ${chainId}`);
@@ -394,16 +388,17 @@ export default function CollectionPage({ params }: { params: Promise<{ chainId: 
                   <div className="royal-collection-badges">
                     <span className="royal-badge">{stats?.totalItems || 0}</span>
                     {stats?.createdDate && <span className="royal-badge">{new Date(stats.createdDate).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }).toUpperCase()}</span>}
-                    <span className="royal-badge">PFPS</span>
+                    {collectionChainId && contractAddress && <CollectionContractStatus chainId={collectionChainId} contract={contractAddress} />}
                     {collectionData?.royaltyPercentage && <span className="royal-badge">{collectionData.royaltyPercentage}% CREATOR FEE</span>}
                   </div>
                 </div>
               </div>
               <div className="royal-collection-actions-row">
-                <button className="royal-primary-button" onClick={toggleFollow} aria-pressed={following}>
-                  <Heart size={16} />
-                  {following ? "Following" : "Follow"}
-                </button>
+                {collectionChainId && contractAddress && <>
+                  <a className="royal-secondary-button" href={`${getMarketplaceChain(collectionChainId).explorerUrl}/token/${contractAddress}`} target="_blank" rel="noreferrer">Check contract on explorer ↗</a>
+                  <NftReportLink chainId={collectionChainId} contract={contractAddress} />
+                </>}
+                {collectionChainId&&contractAddress&&<FollowCollection chainId={collectionChainId} contract={contractAddress} name={collectionData?.name}/>}
                 <button className="royal-secondary-button" onClick={() => { void shareCollection(); }}>
                   <ExternalLink size={16} />
                   Share
@@ -600,8 +595,15 @@ export default function CollectionPage({ params }: { params: Promise<{ chainId: 
                       />
                     </div>
                     <div className="royal-sweep-total" role="status"><span>{sweepSelection.length} selected · total</span><strong>{formatEther(sweepTotal)} {currency}</strong></div>
-                    <div className="royal-sweep-actions"><button className="royal-primary-button" disabled={!sweepSelection.length || maxPriceInvalid} onClick={addSweepToCart}><ShoppingCart size={16}/> Sweep floor</button></div>
+                    <div className="royal-sweep-actions"><button className="royal-primary-button" disabled={!sweepSelection.length || maxPriceInvalid} onClick={addSweepToCart}><ShoppingCart size={16}/> Review in cart</button></div>
                   </div>
+                  {sweepSelection.length > 0 && <details open>
+                    <summary>Selected NFTs</summary>
+                    <ul>{sweepSelection.map(item => <li key={item.id}>
+                      <Link href={`/nft/${collectionChainId}/${item.nftAddress}/${item.tokenId}`}>NFT #{item.tokenId}</Link>
+                      {" · "}{formatEther(BigInt(item.price))} {currency}
+                    </li>)}</ul>
+                  </details>}
                   {maxPriceInvalid && <small>Enter a valid price greater than zero.</small>}
                   {!maxPriceInvalid && maxPrice.trim() && !sweepSelection.length && <small>No active listings match that price.</small>}
                   {!floorComplete && <small>Listings are still syncing; review current prices in the cart before buying.</small>}

@@ -6,12 +6,13 @@ import { useCallback, useEffect, useState } from "react";
 import { formatUnits } from "viem";
 import { useAccount } from "wagmi";
 import { basicOrderAbi, openSeaChains, parseBasicOrder, type OpenSeaListing } from "@/lib/opensea";
-import { isMarketplaceLive, type MarketplaceChainId } from "@/lib/marketplace-chains";
+import { getMarketplaceChain, isMarketplaceLive, type MarketplaceChainId } from "@/lib/marketplace-chains";
 import { TransactionStatus, useMarketplaceTransaction } from "./use-marketplace-transaction";
 import { notifyNFTPurchased } from "@/lib/notifications";
+import { PurchaseSummary } from "./purchase-summary";
 import { UsdEstimate } from "./usd-estimate";
 
-export function OpenSeaListingPanel({chainId,contract,tokenId,houseListingSeller,houseListingPending}:{chainId:MarketplaceChainId;contract:string;tokenId:string;houseListingSeller:string|null;houseListingPending:boolean}){
+export function OpenSeaListingPanel({chainId,contract,tokenId,houseListingSeller,houseListingPending,externalOnly=false}:{chainId:MarketplaceChainId;contract:string;tokenId:string;houseListingSeller:string|null;houseListingPending:boolean;externalOnly?:boolean}){
   const [listing,setListing]=useState<OpenSeaListing|null>(null);
   const [message,setMessage]=useState("");
   const [loading,setLoading]=useState(false);
@@ -26,7 +27,7 @@ export function OpenSeaListingPanel({chainId,contract,tokenId,houseListingSeller
       const body=await response.json() as {listing:OpenSeaListing|null};
       setListing(body.listing);
       setMessage("");
-    }catch{setMessage("OpenSea listings could not be checked right now.");}
+    }catch{setListing(null);setMessage("OpenSea listings could not be checked right now.");}
   },[chainId,contract,tokenId]);
   useEffect(()=>{
     if(!openSeaChains[chainId])return;
@@ -36,7 +37,7 @@ export function OpenSeaListingPanel({chainId,contract,tokenId,houseListingSeller
     window.addEventListener("focus",onFocus);
     return()=>{window.clearInterval(timer);window.removeEventListener("focus",onFocus);};
   },[chainId,refresh]);
-  if(!openSeaChains[chainId]||!listing||houseListingPending||houseListingSeller?.toLowerCase()===listing.seller.toLowerCase())return null;
+  if(!openSeaChains[chainId]||!listing||houseListingPending||(!externalOnly&&houseListingSeller?.toLowerCase()===listing.seller.toLowerCase()))return null;
   const isSeller=!!address&&listing?.seller.toLowerCase()===address.toLowerCase();
   async function buy(){
     if(!address||!listing||loading)return;
@@ -58,10 +59,10 @@ export function OpenSeaListingPanel({chainId,contract,tokenId,houseListingSeller
   return <section className="royal-nft-panel opensea-listing-panel" aria-label="OpenSea listing">
     <header><span>Listed on OpenSea</span></header>
     {listing?<>
-      <p>This OpenSea order settles through Seaport.</p>
+      {externalOnly ? <p>Checkout takes place on OpenSea. Review the final price and fees there.</p> : <PurchaseSummary network={getMarketplaceChain(chainId).name} source="OpenSea · Seaport" amount={`${formatUnits(BigInt(listing.price),listing.decimals)} ${listing.currency}`} estimate/>}
       <strong>{formatUnits(BigInt(listing.price),listing.decimals)} {listing.currency}<UsdEstimate wei={listing.price} currency={listing.currency} decimals={listing.decimals}/></strong>
       <div className="opensea-listing-actions">
-        {!isSeller&&isMarketplaceLive(chainId)&&(address?<button type="button" disabled={loading||transaction.pending} onClick={()=>void buy()}>{loading?"Checking listing…":"Buy OpenSea listing"}</button>:<ConnectButton.Custom>{({openConnectModal})=><button type="button" onClick={openConnectModal}>Connect to buy</button>}</ConnectButton.Custom>)}
+        {!externalOnly&&!isSeller&&isMarketplaceLive(chainId)&&(address?<button type="button" disabled={loading||transaction.pending} onClick={()=>void buy()}>{loading?"Checking listing…":"Buy OpenSea listing"}</button>:<ConnectButton.Custom>{({openConnectModal})=><button type="button" onClick={openConnectModal}>Connect to buy</button>}</ConnectButton.Custom>)}
         <a href={listing.url} target="_blank" rel="noreferrer">View on OpenSea <ArrowUpRight size={14}/></a>
       </div>
       <TransactionStatus transaction={transaction}/>
