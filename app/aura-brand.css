@@ -1686,3 +1686,213 @@ main :is(.royal-collection-tabs,.royal-profile-tabs,.discover-chain-pills) {
   flex-wrap: wrap;
   gap: 5px 8px;
 }
+
+.royal-collection-page {
+  --collection-gutter: clamp(12px, 3vw, 36px);
+  --collection-thumb: clamp(64px, 12vw, 108px);
+}
+
+.royal-collection-page .royal-collection-header-content {
+  padding: 12px var(--collection-gutter);
+}
+
+.royal-collection-page .royal-collection-badges .royal-badge {
+  color: var(--aura-muted);
+  box-shadow: none;
+  white-space: normal;
+}
+
+.royal-collection-page .royal-collection-actions-row > :is(a,button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--aura-border);
+  border-radius: var(--aura-control-radius);
+  color: var(--aura-gold);
+  font: 600 13px/1.2 var(--font-sans);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.royal-collection-page .royal-collection-stats-bar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 auto 12px;
+  padding: 0 var(--collection-gutter);
+}
+
+.royal-collection-page .royal-collection-stats-bar.opensea-style .royal-stat-item {
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--aura-border);
+  border-radius: var(--aura-control-radius);
+  background: var(--aura-panel);
+}
+
+.royal-collection-page .royal-stat-item .royal-stat-label { color: var(--aura-muted); }
+.royal-collection-page .royal-stat-item .royal-stat-value { overflow-wrap: anywhere; }
+
+.royal-collection-page .royal-collection-tabs.opensea-style {
+  justify-content: flex-start;
+  margin-bottom: 12px;
+  padding-inline: var(--collection-gutter);
+  overflow-x: auto;
+}
+
+.royal-collection-page .royal-collection-main-layout {
+  grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
+  padding-inline: var(--collection-gutter);
+}
+
+.royal-collection-page .royal-collection-content-area,
+.royal-collection-page .royal-collection-tab-content { min-width: 0; }
+
+.royal-collection-page .royal-collection-toolbar {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.royal-collection-page .royal-search-bar {
+  flex: 1 1 200px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 10px;
+}
+.royal-collection-page .royal-search-bar svg { flex: none; }
+.royal-collection-page .royal-search-bar input { width: 100%; min-width: 0; }
+.royal-collection-page .royal-search-bar input::placeholder { color: var(--aura-muted); }
+.royal-collection-page .royal-toolbar-actions { flex: 1 1 auto; min-width: 0; flex-wrap: wrap; }
+.royal-collection-page .royal-toolbar-actions select {
+  flex: 1 1 126px;
+  width: 0;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px;
+}
+.royal-collection-page .royal-view-toggle { flex: none; }
+.royal-collection-page .royal-view-toggle button,
+.royal-collection-page .royal-insights-button { min-height: 44px; }
+.royal-collection-page .royal-insights-button { padding-inline: 8px; color: var(--aura-text); }
+.royal-collection-page .royal-item-count { color: var(--aura-muted); font-size: 12px; }
+
+.royal-collection-page .royal-sweep-floor {
+  display: block;
+  margin: 0;
+  padding: 8px 12px;
+  background: var(--aura-panel);
+}
+.royal-collection-page .royal-sweep-floor summary {
+  min-height: 30px;
+  padding-block: 4px;
+  font-size: 14px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.royal-collection-page .royal-sweep-floor p { margin: 4px 0 10px; }
+.royal-collection-page .royal-sweep-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 138px), 1fr));
+  gap: 8px;
+  align-items: end;
+}
+.royal-collection-page .royal-sweep-controls > div { min-width: 0; width: auto; }
+.royal-collection-page .royal-sweep-input-group label { color: var(--aura-muted); }
+.royal-collection-page .royal-sweep-input-group input { width: 100%; min-height: 44px; padding: 6px 8px; }
+.royal-collection-page .royal-sweep-actions button { width: 100%; font-size: 13px; }
+.royal-collection-page .royal-sweep-total,
+.royal-collection-page .royal-sweep-selection { overflow-wrap: anywhere; }
+.royal-collection-page .royal-sweep-selection { margin-top: 6px; }
+
+.royal-collection-page .royal-nft-grid.grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 156px), 1fr)); }
+.royal-collection-page .royal-nft-grid.list { grid-template-columns: minmax(0, 1fr); }
+.royal-collection-page .royal-nft-grid > .royal-empty-state { grid-column: 1 / -1; }
+.royal-collection-page .nft-card-with-action { position: relative; }
+.royal-collection-page .royal-nft-card.opensea-style .royal-nft-image {
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  aspect-ratio: 1;
+  background: var(--aura-control);
+}
+.royal-collection-page .royal-nft-card.opensea-style .royal-nft-image :is(img,video) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+}
+.royal-collection-page .royal-nft-card.opensea-style .royal-nft-details {
+  min-width: 0;
+  padding: 8px;
+  gap: 5px;
+  box-shadow: none;
+}
+.royal-collection-page .royal-nft-details .royal-nft-header strong {
+  display: -webkit-box;
+  overflow: hidden;
+  font: 600 13px/1.3 var(--font-sans);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.royal-collection-page .royal-nft-details .royal-nft-price { margin: 0; padding: 4px 0 0; }
+.royal-collection-page .royal-nft-details .royal-nft-price > span {
+  font: 600 13px/1.3 var(--font-sans);
+  color: var(--aura-gold);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.royal-collection-page .royal-nft-grid.list .nft-card-with-action {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  border: 1px solid var(--aura-border);
+  border-radius: var(--aura-panel-radius);
+  background: var(--aura-panel);
+}
+.royal-collection-page .royal-nft-grid.list .royal-nft-card {
+  display: grid;
+  grid-template-columns: var(--collection-thumb) minmax(0, 1fr);
+  align-items: center;
+  border: 0;
+  transform: none;
+  box-shadow: none;
+}
+.royal-collection-page .nft-card-buy-now { padding: 6px 8px; font-size: 13px; }
+.royal-collection-page .royal-nft-grid.list .nft-card-buy-now { width: auto; margin-inline-end: 6px; }
+.royal-collection-page .collection-expand-art {
+  position: absolute;
+  z-index: 1;
+  inset: 3px auto auto 3px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  min-height: 32px;
+  padding: 0;
+  border: 1px solid var(--aura-border);
+  border-radius: var(--aura-control-radius);
+  background: var(--aura-black);
+  color: var(--aura-text);
+  cursor: pointer;
+}
+
+@media (max-width: 1024px) {
+  .royal-collection-page .royal-collection-main-layout { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 620px) {
+  .royal-collection-page .royal-collection-header-content { gap: 10px; }
+  .royal-collection-page .royal-collection-stats-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .royal-collection-page .royal-toolbar-actions :is(select, input),
+  .royal-collection-page .royal-search-bar input,
+  .royal-collection-page .royal-sweep-input-group input { font-size: 16px; }
+  .royal-collection-page .royal-nft-grid.grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .royal-collection-page .royal-nft-grid.list { gap: 8px; }
+  .royal-collection-page .royal-nft-grid.list .nft-card-buy-now svg { display: none; }
+}

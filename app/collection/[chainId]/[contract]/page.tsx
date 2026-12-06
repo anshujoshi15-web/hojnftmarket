@@ -1,5 +1,6 @@
 "use client";
 
+import { isShibMagazine, shibMagazine } from "@/lib/shib-magazine";
 import { nftDisplayName } from "@/lib/nft-display-name";
 import { CollectionContractStatus } from "@/app/components/collection-contract-status";
 import { NftReportLink } from "@/app/components/nft-report-link";
@@ -167,6 +168,7 @@ export default function CollectionPage({ params }: { params: Promise<{ chainId: 
         const contract = paramsValue.contract;
         setContractAddress(contract);
         setCurrency(getMarketplaceChain(chainId as MarketplaceChainId).currency);
+        const fallbackName = isShibMagazine(chainId, contract) ? shibMagazine.name : `${contract.slice(0, 6)}…${contract.slice(-4)} collection`;
 
         console.log(`Loading collection data for contract ${contract} on chain ${chainId}`);
 
@@ -196,7 +198,7 @@ export default function CollectionPage({ params }: { params: Promise<{ chainId: 
             imageUrl: `/api/nft-image?${new URLSearchParams({chainId:String(chainId),contract:listing.nftAddress,tokenId:listing.tokenId})}`,
           }));
           setNfts(initialNfts);
-          setCollectionData({name:`${contract.slice(0, 6)}…${contract.slice(-4)} collection`,description:null,banner:null,avatar:initialNfts[0]?.imageUrl??null,externalUrl:null,socialLinks:{},verified:false,creator:null,royaltyRecipient:null,royaltyPercentage:null,totalSupply:null,mintedDate:null,contractType:null,standard:null});
+          setCollectionData({name:fallbackName,description:null,banner:null,avatar:initialNfts[0]?.imageUrl??null,externalUrl:null,socialLinks:{},verified:false,creator:null,royaltyRecipient:null,royaltyPercentage:null,totalSupply:null,mintedDate:null,contractType:null,standard:null});
           setLoading(false);
           const collectionActivity = indexerData.activity.filter(
             (a: IndexedActivity) => a.nftAddress?.toLowerCase() === contract.toLowerCase()
@@ -267,7 +269,7 @@ export default function CollectionPage({ params }: { params: Promise<{ chainId: 
           setNfts([...resolvedMetadata,...initialNfts.slice(20)]);
           const first = resolvedMetadata[0];
           setCollectionData({
-            name: first?.collection ?? `${contract.slice(0, 6)}…${contract.slice(-4)} collection`,
+            name: resolvedMetadata.find(item => item.collection?.trim())?.collection?.trim() || fallbackName,
             description: first?.description ?? null,
             banner: null,
             avatar: first?.imageUrl ?? null,
@@ -396,8 +398,8 @@ export default function CollectionPage({ params }: { params: Promise<{ chainId: 
               </div>
               <div className="royal-collection-actions-row">
                 {collectionChainId && contractAddress && <>
-                  <a className="royal-secondary-button" href={`${getMarketplaceChain(collectionChainId).explorerUrl}/token/${contractAddress}`} target="_blank" rel="noreferrer">Check contract on explorer ↗</a>
-                  <NftReportLink chainId={collectionChainId} contract={contractAddress} />
+                  <a className="royal-secondary-button" href={`${getMarketplaceChain(collectionChainId).explorerUrl}/token/${contractAddress}`} target="_blank" rel="noreferrer" aria-label="Check contract on explorer">Explorer ↗</a>
+                  <NftReportLink chainId={collectionChainId} contract={contractAddress} compact />
                 </>}
                 {collectionChainId&&contractAddress&&<FollowCollection chainId={collectionChainId} contract={contractAddress} name={collectionData?.name}/>}
                 <button className="royal-secondary-button" onClick={() => { void shareCollection(); }}>
@@ -421,28 +423,16 @@ export default function CollectionPage({ params }: { params: Promise<{ chainId: 
               <strong className="royal-stat-value">{stats && stats.floorPrice > 0n ? formatEther(stats.floorPrice) : "—"} {currency}{stats&&stats.floorPrice>0n&&<UsdEstimate wei={stats.floorPrice} currency={currency}/>}</strong>
             </div>
             <div className="royal-stat-item">
-              <span className="royal-stat-label">1D FLOOR %</span>
-              <strong className="royal-stat-value">0%</strong>
+              <span className="royal-stat-label">Listed</span>
+              <strong className="royal-stat-value">{stats?.listedItems ?? 0}</strong>
             </div>
             <div className="royal-stat-item">
-              <span className="royal-stat-label">TOP OFFER</span>
-              <strong className="royal-stat-value">—</strong>
-            </div>
-            <div className="royal-stat-item">
-              <span className="royal-stat-label">24H VOLUME</span>
+              <span className="royal-stat-label">Indexed volume</span>
               <strong className="royal-stat-value">{stats?.totalVolume ? formatEther(stats.totalVolume) : "—"} {currency}</strong>
             </div>
             <div className="royal-stat-item">
-              <span className="royal-stat-label">TOTAL VOLUME</span>
-              <strong className="royal-stat-value">{stats?.totalVolume ? formatEther(stats.totalVolume) : "—"} {currency}</strong>
-            </div>
-            <div className="royal-stat-item">
-              <span className="royal-stat-label">LISTED</span>
-              <strong className="royal-stat-value">{stats?.listedItems || 0} ({stats?.totalItems ? ((stats.listedItems / stats.totalItems) * 100).toFixed(1) : 0}%)</strong>
-            </div>
-            <div className="royal-stat-item">
-              <span className="royal-stat-label">OWNERS (UNIQUE)</span>
-              <strong className="royal-stat-value">{stats?.totalOwners || 0} ({stats?.totalItems ? ((stats.totalOwners / stats.totalItems) * 100).toFixed(1) : 0}%)</strong>
+              <span className="royal-stat-label">Indexed sales</span>
+              <strong className="royal-stat-value">{stats?.totalSales ?? 0}</strong>
             </div>
           </section>
 
@@ -530,31 +520,32 @@ export default function CollectionPage({ params }: { params: Promise<{ chainId: 
             {/* Main Content */}
             <div className="royal-collection-content-area">
               {/* Search and Filter Bar */}
-              <div className="royal-collection-toolbar">
+              {activeTab === "items" && <><div className="royal-collection-toolbar">
                 <div className="royal-search-bar">
                   <Search size={16} />
                   <input
                     type="text"
-                    placeholder="Search by item or trait"
+                    placeholder="Search items or traits"
+                    aria-label="Search collection items"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                   />
                 </div>
                 <div className="royal-toolbar-actions">
-                  <select className="royal-sort-select" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+                  <select className="royal-sort-select" aria-label="Sort collection items" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
                     <option value="recent">Recently Listed</option>
                     <option value="price">Price: Low to High</option>
                     <option value="price_desc">Price: High to Low</option>
                   </select>
-                  <div className="royal-view-toggle">
-                    <button className={viewMode === "grid" ? "active" : ""} onClick={() => setViewMode("grid")}>
+                  <div className="royal-view-toggle" role="group" aria-label="Item layout">
+                    <button type="button" aria-label="Grid view" aria-pressed={viewMode === "grid"} className={viewMode === "grid" ? "active" : ""} onClick={() => setViewMode("grid")}>
                       <Grid3X3 size={16} />
                     </button>
-                    <button className={viewMode === "list" ? "active" : ""} onClick={() => setViewMode("list")}>
+                    <button type="button" aria-label="List view" aria-pressed={viewMode === "list"} className={viewMode === "list" ? "active" : ""} onClick={() => setViewMode("list")}>
                       <List size={16} />
                     </button>
                   </div>
-                  <button className="royal-insights-button">
+                  <button type="button" className="royal-insights-button" onClick={() => setActiveTab("analytics")}>
                     <Activity size={16} />
                     Insights
                   </button>
@@ -563,14 +554,16 @@ export default function CollectionPage({ params }: { params: Promise<{ chainId: 
 
               {/* Item Count */}
               <div className="royal-item-count">
-                <strong>{stats?.totalItems || 0} ITEMS</strong>
+                <strong>{sortedNfts.length} {sortedNfts.length === 1 ? "listing" : "listings"}</strong>
               </div>
 
+              </>}
+
               {/* Sweep Floor Section */}
-              {allListings.some(listing => listing.tokenType !== "ERC-1155" && BigInt(listing.price) > 0n) && (
-                <section className="royal-sweep-floor opensea-style" aria-label="Sweep floor">
-                  <h2>Sweep floor</h2>
-                  <p>Choose the lowest priced active listings in this collection.</p>
+              {activeTab === "items" && allListings.some(listing => !listing.legacy && listing.tokenType !== "ERC-1155" && BigInt(listing.price) > 0n) && (
+                <details className="royal-sweep-floor opensea-style">
+                  <summary>Sweep floor</summary>
+                  <p>Select the lowest priced listings to review in your cart.</p>
                   <div className="royal-sweep-controls">
                     <div className="royal-sweep-input-group">
                       <label htmlFor="sweep-quantity">Quantity</label>
@@ -590,7 +583,7 @@ export default function CollectionPage({ params }: { params: Promise<{ chainId: 
                         type="number"
                         min="0"
                         step="any"
-                        placeholder={`Max price in ${currency}`}
+                        placeholder={currency}
                         value={maxPrice}
                         onChange={(e) => setMaxPrice(e.target.value)}
                       />
@@ -598,7 +591,7 @@ export default function CollectionPage({ params }: { params: Promise<{ chainId: 
                     <div className="royal-sweep-total" role="status"><span>{sweepSelection.length} selected · total</span><strong>{formatEther(sweepTotal)} {currency}</strong></div>
                     <div className="royal-sweep-actions"><button className="royal-primary-button" disabled={!sweepSelection.length || maxPriceInvalid} onClick={addSweepToCart}><ShoppingCart size={16}/> Review in cart</button></div>
                   </div>
-                  {sweepSelection.length > 0 && <details open>
+                  {sweepSelection.length > 0 && <details className="royal-sweep-selection">
                     <summary>Selected NFTs</summary>
                     <ul>{sweepSelection.map(item => <li key={item.id}>
                       <Link href={`/nft/${collectionChainId}/${item.nftAddress}/${item.tokenId}`}>NFT #{item.tokenId}</Link>
@@ -608,28 +601,8 @@ export default function CollectionPage({ params }: { params: Promise<{ chainId: 
                   {maxPriceInvalid && <small>Enter a valid price greater than zero.</small>}
                   {!maxPriceInvalid && maxPrice.trim() && !sweepSelection.length && <small>No active listings match that price.</small>}
                   {!floorComplete && <small>Listings are still syncing; review current prices in the cart before buying.</small>}
-                </section>
+                </details>
               )}
-          <section className="royal-collection-tabs">
-            <button className={activeTab === "items" ? "active" : ""} onClick={() => setActiveTab("items")}>
-              Items
-            </button>
-            <button className={activeTab === "activity" ? "active" : ""} onClick={() => setActiveTab("activity")}>
-              Activity
-            </button>
-            <button className={activeTab === "details" ? "active" : ""} onClick={() => setActiveTab("details")}>
-              Details
-            </button>
-            <button className={activeTab === "traits" ? "active" : ""} onClick={() => setActiveTab("traits")}>
-              Traits
-            </button>
-            <button className={activeTab === "analytics" ? "active" : ""} onClick={() => setActiveTab("analytics")}>
-              Analytics
-            </button>
-            <button className={activeTab === "offers" ? "active" : ""} onClick={() => setActiveTab("offers")}>
-              Offers
-            </button>
-          </section>
 
               {/* Collection Content */}
               <div className="royal-collection-tab-content">
@@ -647,35 +620,12 @@ export default function CollectionPage({ params }: { params: Promise<{ chainId: 
                             className="royal-nft-card opensea-style"
                           >
                             <div className="royal-nft-image">
-                              {nft.videoUrl ? <NftCardVideo src={nft.videoUrl} poster={nft.imageUrl} label={nftDisplayName(nft.name, nft.collection || collectionData?.name, listing.tokenId)} style={{width:"100%",height:"100%",objectFit:"cover"}}/> : nft.imageUrl ? (
-                                <>
-                                  <img 
-                                    src={nft.imageUrl} 
-                                    alt={nftDisplayName(nft.name, nft.collection || collectionData?.name, listing.tokenId)}
-                                    onClick={(e) => {
-                                      e.preventDefault();
-                                      setLightboxImage(nft.imageUrl);
-                                    }}
-                                    style={{ cursor: 'pointer' }}
-                                  />
-                                  <button 
-                                    className="royal-expand-button"
-                                    onClick={(e) => {
-                                      e.preventDefault();
-                                      setLightboxImage(nft.imageUrl);
-                                    }}
-                                    aria-label="Expand image"
-                                  >
-                                    <Maximize2 size={20} />
-                                  </button>
-                                </>
-                              ) : (
-                                <ImageIcon size={32} />
-                              )}
+                              {nft.videoUrl ? <NftCardVideo src={nft.videoUrl} poster={nft.imageUrl} label={nftDisplayName(nft.name, nft.collection || collectionData?.name, listing.tokenId)} /> :
+                                nft.imageUrl ? <img src={nft.imageUrl} loading="lazy" decoding="async" alt={nftDisplayName(nft.name, nft.collection || collectionData?.name, listing.tokenId)} /> :
+                                <ImageIcon size={32} aria-hidden="true" />}
                             </div>
                             <div className="royal-nft-details">
                               <div className="royal-nft-header">
-                                <small>{collectionData?.name?.slice(0, 2).toUpperCase() || "UNK"}</small>
                                 <strong>{nftDisplayName(nft.name, nft.collection || collectionData?.name, listing.tokenId)}</strong>
                               </div>
                               <div className="royal-nft-price">
@@ -688,6 +638,9 @@ export default function CollectionPage({ params }: { params: Promise<{ chainId: 
                               )}
                             </div>
                           </Link>
+                          {nft.imageUrl && !nft.videoUrl && <button type="button" className="collection-expand-art" aria-label={`Expand artwork for token ${listing.tokenId}`} onClick={() => setLightboxImage(nft.imageUrl)}>
+                            <Maximize2 size={15} aria-hidden="true" />
+                          </button>}
                           {BigInt(listing.price)>0n&&<Link className="nft-card-buy-now" href={`/nft/${listing.chainId}/${listing.nftAddress}/${listing.tokenId}${listing.legacy?"?legacy=1":""}`}>Buy now <ShoppingCart size={15}/></Link>}
                           </div>
                         );
