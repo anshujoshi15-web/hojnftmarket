@@ -300,14 +300,14 @@ async function buildWithSnapshot(config:Config,scope:string,db?:D1Database):Prom
   }
   try{
     const result=await buildIndex(config,scope,db);
-    if(result.verificationFailed){const saved=await previous();if(saved)return saved;}
-    else{
-      const data=JSON.stringify(result),verifiedAt=Date.now();
-      if(db)await db.batch([db.prepare("INSERT INTO marketplace_verified_snapshots VALUES (?,?,?) ON CONFLICT(scope) DO UPDATE SET data=excluded.data,verified_at=excluded.verified_at WHERE excluded.verified_at>=marketplace_verified_snapshots.verified_at").bind(scope,data,verifiedAt)]);
-      else verifiedSnapshots.set(scope,{data,verifiedAt});
-      return {...result,verifiedAt};
+    if(result.verificationFailed){
+      if(result.listings.length===0){const saved=await previous();if(saved)return saved;}
+      return result;
     }
-    return result;
+    const data=JSON.stringify(result),verifiedAt=Date.now();
+    if(db)await db.batch([db.prepare("INSERT INTO marketplace_verified_snapshots VALUES (?,?,?) ON CONFLICT(scope) DO UPDATE SET data=excluded.data,verified_at=excluded.verified_at WHERE excluded.verified_at>=marketplace_verified_snapshots.verified_at").bind(scope,data,verifiedAt)]);
+    else verifiedSnapshots.set(scope,{data,verifiedAt});
+    return {...result,verifiedAt};
   }catch(error){const saved=await previous();if(saved)return saved;throw error;}
 }
 export async function explorerLogs(baseUrl:string,address:string,start:number,end:number,apiKey?:string){
@@ -483,13 +483,14 @@ async function buildIndex(config:Config,scope:string,db?:D1Database){
         return quantity>0n&&current.unitPrice>0n&&approved?{...item,quantity:String(quantity),price:String(current.unitPrice)}:null;
       }
       const current=await withVerificationRetry(()=>verificationClient.readContract({address,abi:marketplaceAbi,functionName:"getListing",args}));
-      if(current.price===0n||current.price!==BigInt(item.price)||current.seller.toLowerCase()!==item.seller.toLowerCase())return null;
+      if(current.price===0n||current.seller.toLowerCase()!==item.seller.toLowerCase())return null;
+      const liveListing={...item,price:String(current.price)};
       const owner=await withVerificationRetry(()=>verificationClient.readContract({address:item.nftAddress,abi:erc721Abi,functionName:"ownerOf",args:[args[1]]}));
       if(owner.toLowerCase()!==item.seller.toLowerCase())return null;
       const approvedForAll=await withVerificationRetry(()=>verificationClient.readContract({address:item.nftAddress,abi:erc721Abi,functionName:"isApprovedForAll",args:[item.seller,address]}));
-      if(approvedForAll)return item;
+      if(approvedForAll)return liveListing;
       const approved=await withVerificationRetry(()=>verificationClient.readContract({address:item.nftAddress,abi:erc721Abi,functionName:"getApproved",args:[args[1]]}));
-      return approved.toLowerCase()===address.toLowerCase()?item:null;
+      return approved.toLowerCase()===address.toLowerCase()?liveListing:null;
     }catch(error){if(!isContractRevert(error))verificationFailed=true;return null;}
   });
   const active=verified.filter((item):item is Listing=>item!==null).sort((a,b)=>b.updatedBlock-a.updatedBlock);

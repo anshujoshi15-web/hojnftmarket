@@ -1674,3 +1674,15 @@ main :is(.royal-collection-tabs,.royal-profile-tabs,.discover-chain-pills) {
     min-height: 44px;
   }
 }
+
+.discover-recent-caption .discover-recent-price {
+  color: var(--aura-text);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.aura-profile-page .royal-nft-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+}

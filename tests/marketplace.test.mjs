@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { encodeAbiParameters, encodeEventTopics, parseEther } from "viem";
+import { decodeFunctionData, encodeAbiParameters, encodeEventTopics, erc721Abi, parseEther } from "viem";
 import { loadModule } from "./load-module.mjs";
 const {marketplaceAbi,parseNativeAmount}=await loadModule("lib/marketplace-abi.ts");
 const {decodeMarketplaceLogs,replayEvents,eventStatements,rangeLogs,indexClient,loadMarketplaceIndex,explorerLogs}=await loadModule("lib/marketplace-index.ts");
@@ -95,6 +95,38 @@ test("stateless indexing scans from deployment even beyond the old recent-block 
     assert.equal(ranges[0].toBlock,"0x400000");
     assert.equal(result.sync.caughtUp,true);
   }finally{globalThis.fetch=originalFetch;}
+});
+test("active listings expose the on-chain asking price when indexed price differs", async () => {
+  const originalFetch = globalThis.fetch;
+  const marketplace = "0x4444444444444444444444444444444444444444";
+  const onchainPrice = parseEther("2");
+  const abi = [...marketplaceAbi, ...erc721Abi];
+  globalThis.fetch = async (_url, options) => {
+    const request = JSON.parse(options.body);
+    let result;
+    if (request.method === "eth_blockNumber") result = "0xa";
+    else if (request.method === "eth_getLogs") result = [{ ...logs[0], timestamp: 123 }];
+    else if (request.method === "eth_call") {
+      const { functionName } = decodeFunctionData({ abi, data: request.params[0].data });
+      if (functionName === "getListing") result = encodeAbiParameters([{ type: "address" }, { type: "uint256" }], [seller, onchainPrice]);
+      else if (functionName === "ownerOf") result = encodeAbiParameters([{ type: "address" }], [seller]);
+      else if (functionName === "isApprovedForAll") result = encodeAbiParameters([{ type: "bool" }], [true]);
+    }
+    assert.notEqual(result, undefined, request.method);
+    return Response.json({ jsonrpc: "2.0", id: request.id, result });
+  };
+  try {
+    const result = await loadMarketplaceIndex({
+      chain: { id: 4663, confirmations: 12 },
+      address: marketplace,
+      deployBlock: "1",
+      rpcUrl: "https://reprice-test.invalid",
+    });
+    assert.deepEqual(result.listings.map(item => item.price), [String(onchainPrice)]);
+    assert.equal(result.collections[0].floorPrice, String(onchainPrice));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 test("split scans checkpoint completed ranges before a later provider failure",async()=>{
   const completed=[];

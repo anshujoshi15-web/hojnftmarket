@@ -26,6 +26,7 @@ type IndexedListing = {
   updatedBlock: number;
   listedAt?: number | null;
   legacy?:boolean;
+  tokenType?: "ERC-721" | "ERC-1155";
 };
 
 type IndexerResponse = {
@@ -97,7 +98,7 @@ function DiscoverNftCard({nft,onExpand}:{nft:IndexedListing;onExpand:(url:string
       <div className="royal-nft-info">
         <div className="royal-nft-collection"><span>{chain.name}</span><strong>{metadata?.collection??shortAddress(nft.nftAddress)}</strong></div>
         <h3>{nftDisplayName(metadata?.name, metadata?.collection, nft.tokenId)}</h3>
-        <div className="royal-nft-price"><span>Current Price</span><strong>{formatEther(BigInt(nft.price))} {chain.currency}<UsdEstimate wei={nft.price} currency={chain.currency}/></strong></div>
+        <div className="royal-nft-price"><span>{nft.tokenType === "ERC-1155" ? "Price per edition" : "Current price"}</span><strong>{formatEther(BigInt(nft.price))} {chain.currency}<UsdEstimate wei={nft.price} currency={chain.currency}/></strong></div>
       </div>
     </Link>
     {BigInt(nft.price)>0n&&<Link className="nft-card-buy-now" href={href}>Buy now <ArrowUpRight size={15}/></Link>}
@@ -136,6 +137,10 @@ function RecentCollectionCard({ listing }: { listing: IndexedListing }) {
         <span>{getMarketplaceChain(listing.chainId).name}</span>
         <strong title={knownName || contractName || listing.nftAddress}>{name}</strong>
         <ArrowUpRight size={17} aria-hidden="true" />
+        <span className="discover-recent-price">
+          Latest listing · {formatEther(BigInt(listing.price))} {getMarketplaceChain(chainId).currency}
+          {listing.tokenType === "ERC-1155" ? " per edition" : ""}
+        </span>
       </div>
     </Link>
   </div>;
@@ -285,7 +290,7 @@ export default function Home({ children }: { children?: import("react").ReactNod
       await Promise.allSettled(feeds.filter(feed => onlyChainId === undefined || feed.chainId === onlyChainId).map(async ({chainId,legacy}) => {
         const feedKey = `${chainId}:${legacy ? "legacy" : "current"}`;
         try {
-          const res = await fetch(`/api/indexer?chainId=${chainId}&view=discover${legacy ? "&legacy=1" : ""}`, { signal: AbortSignal.timeout(20000) });
+          const res = await fetch(`/api/indexer?chainId=${chainId}&view=discover${legacy ? "&legacy=1" : ""}`, { signal: AbortSignal.timeout(45000) });
           const data = await res.json() as IndexerResponse;
           if (!mounted) return;
           const issue = legacy && res.status === 404 ? undefined
@@ -353,7 +358,7 @@ export default function Home({ children }: { children?: import("react").ReactNod
         {visibleChainIds.map(chainId=>{
           const chain=getMarketplaceChain(chainId);
           const chainListings = featuredNFTs.filter(item => item.chainId === chainId);
-          if (activeChain === "all" && !chainListings.length) return null;
+          if (activeChain === "all" && !chainListings.length && !feedIssues[`${chainId}:current`] && !feedIssues[`${chainId}:legacy`]) return null;
           const byKey = new Map(chainListings.map(nft => [nftKey(nft), nft]));
           const picks = (randomNftsByChain[chainId] ?? []).flatMap(nft => {
             const current = byKey.get(nftKey(nft));
@@ -361,7 +366,7 @@ export default function Home({ children }: { children?: import("react").ReactNod
           });
           const picked=new Set(picks.map(nftKey));
           const allNfts=[...picks,...chainListings.filter(item=>!picked.has(nftKey(item)))];
-          const count=visibleCountByChain[chainId]??3;
+          const count=visibleCountByChain[chainId]??12;
           const nfts=allNfts.slice(0,count);
           const feedIssue=feedIssues[`${chainId}:current`]??feedIssues[`${chainId}:legacy`];
           const chainLoading=!loadedChains.includes(chainId)&&!allNfts.length;
@@ -374,7 +379,7 @@ export default function Home({ children }: { children?: import("react").ReactNod
             {verifiedAt&&<p className="discover-shelf-note">Current marketplace checked <time dateTime={new Date(verifiedAt).toISOString()}>{new Date(verifiedAt).toLocaleString()}</time></p>}
             {!loading&&feedIssue&&<button type="button" className="royal-view-all" onClick={()=>retryListings.current(chainId)}>Retry {chain.name} listings</button>}
             {chainLoading?<div className="royal-loading-grid">{[...Array(4)].map((_,index)=><div key={index} className="royal-skeleton-card"/>)}</div>
-              :<><div className="royal-nfts-grid">{nfts.map(nft=><DiscoverNftCard key={`${nft.id}:${nft.legacy?"legacy":"current"}`} nft={nft} onExpand={setLightboxImage}/>)}{!nfts.length&&<p className="royal-market-empty">{feedIssue??`No active House of Joshi listings on ${chain.name} right now.`}</p>}</div>{nfts.length>0&&feedIssue&&<p className="royal-market-empty" role="status">{feedIssue}</p>}{allNfts.length>nfts.length&&<button type="button" className="royal-view-all" onClick={()=>setVisibleCountByChain(current=>({...current,[chainId]:(current[chainId]??3)+12}))}>Show more {chain.name} NFTs ({nfts.length} of {allNfts.length}) <ArrowUpRight size={16}/></button>}</>}
+              :<><div className="royal-nfts-grid">{nfts.map(nft=><DiscoverNftCard key={`${nft.id}:${nft.legacy?"legacy":"current"}`} nft={nft} onExpand={setLightboxImage}/>)}{!nfts.length&&<p className="royal-market-empty">{feedIssue??`No active House of Joshi listings on ${chain.name} right now.`}</p>}</div>{nfts.length>0&&feedIssue&&<p className="royal-market-empty" role="status">{feedIssue}</p>}{allNfts.length>nfts.length&&<button type="button" className="royal-view-all" onClick={()=>setVisibleCountByChain(current=>({...current,[chainId]:(current[chainId]??12)+12}))}>Show more {chain.name} NFTs ({nfts.length} of {allNfts.length}) <ArrowUpRight size={16}/></button>}</>}
         </section>;
       })}
 
