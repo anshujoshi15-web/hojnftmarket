@@ -11995,6 +11995,17 @@ article.royal-profile-nft > a {
 .profile-listing-row label span{position:absolute;clip:rect(0,0,0,0)}
 .profile-listing-row em{font-size:11px;font-style:normal;color:#c9b795}
 .profile-listing-row>strong{font-size:13px;white-space:nowrap}
+.profile-listing-review-row { flex-wrap:wrap; }
+.profile-listing-review-row > strong { margin-left:auto; white-space:normal; overflow-wrap:anywhere; }
+.profile-listing-review-row > .profile-listing-remove {
+  flex:none;
+  padding:0 10px;
+  border:1px solid var(--royal-border);
+  border-radius:7px;
+  color:var(--royal-gold);
+  font-size:12px;
+}
+.profile-listing-review-row > .profile-listing-remove:disabled { opacity:.5; cursor:default; }
 .profile-listing-row.profile-edition-row{flex-wrap:wrap}
 .profile-edition-row .profile-edition-field{display:grid;gap:4px}
 .profile-edition-row .profile-edition-field span{position:static;clip:auto;clip-path:none;font-size:11px;color:#c9b795}
