@@ -317,7 +317,12 @@ export function MarketView({data,loading,account,advancedMarketplace,legacy,onBu
     }catch{/* The existing cart is kept when storage is unavailable. */}
   }
   const collections=[...new Set(data.listings.map(item=>item.nftAddress.toLowerCase()))];
-  const collectionName=(address:string)=>{const sample=data.listings.find(item=>item.nftAddress.toLowerCase()===address&&metadata[listingKey(item)]?.collection);return sample?metadata[listingKey(sample)].collection??short(address):short(address);};
+  function collectionName(address: string) {
+    const sample = data.listings.find(item =>
+      item.nftAddress.toLowerCase() === address && metadata[listingKey(item)]?.collection
+    );
+    return (sample && metadata[listingKey(sample)]?.collection) || short(address);
+  }
   const query=search.trim().toLowerCase();
   const filtered=data.listings.filter(item=>{
     if((collection!=="all"&&item.nftAddress.toLowerCase()!==collection)||(query&&![item.tokenId,item.nftAddress,metadata[listingKey(item)]?.name,metadata[listingKey(item)]?.collection].some(value=>value?.toLowerCase().includes(query))))return false;
