@@ -9,8 +9,8 @@ import { loadMarketplaceIndex, mapLimit } from "@/lib/marketplace-index";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
-const discoverCache = new Map<string, { body: string; expires: number }>();
-const discoverHeaders = {
+const summaryCache = new Map<string, { body: string; expires: number }>();
+const summaryHeaders = {
   "content-type": "application/json",
   "cache-control": "public, max-age=10, s-maxage=30",
 };
@@ -20,6 +20,7 @@ export async function GET(request:Request){
   const chainId=Number(query.get("chainId")??109);
   const listingsOnly=query.get("view")==="listings";
   const discoverOnly=query.get("view")==="discover";
+  const rankingsOnly=query.get("view")==="rankings";
   if(!isMarketplaceChainId(chainId))return Response.json({error:"Unsupported chain",configured:false,listings:[],activity:[],offers:[]},{status:400});
   const runtime=env as unknown as RuntimeEnv,config=chainConfig(runtime,chainId);
   const base={chainId,chain:config.chain.name,currency:config.chain.currency,explorerUrl:config.chain.explorerUrl};
@@ -63,11 +64,32 @@ export async function GET(request:Request){
     });
     return Response.json({ ...base, configured: true, marketplaceAddress: market, listings: checked.filter(item => item !== null), issues, activity: [], sync: { caughtUp: true } }, { headers: { "cache-control": "no-store" } });
   }
-  const discoverKey = `${chainId}:${selected.address.toLowerCase()}:${selected.deployBlock}:${legacy}`;
-  const cached = discoverOnly ? discoverCache.get(discoverKey) : undefined;
-  if (cached && cached.expires > Date.now()) return new Response(cached.body, { headers: discoverHeaders });
+  const summaryKey = `${query.get("view")}:${chainId}:${selected.address.toLowerCase()}:${selected.deployBlock}:${legacy}`;
+  const cached = discoverOnly || rankingsOnly ? summaryCache.get(summaryKey) : undefined;
+  if (cached && cached.expires > Date.now()) return new Response(cached.body, { headers: summaryHeaders });
   try{
     const result=await loadMarketplaceIndex(selected,runtime.DB);
+    const healthy = !result.stale && !result.syncError && result.sync.caughtUp;
+    function summaryResponse(body: string) {
+      if (healthy) {
+        if (summaryCache.size >= 32) summaryCache.delete(summaryCache.keys().next().value!);
+        summaryCache.set(summaryKey, { body, expires: Date.now() + 15000 });
+      }
+      return new Response(body, { headers: healthy ? summaryHeaders : { "content-type": "application/json", "cache-control": "no-store" } });
+    }
+    if (rankingsOnly) {
+      const salesByAddress: Record<string, number> = {};
+      for (const event of result.activity) {
+        if (!event.nftAddress || !["sold", "offer_accepted"].includes(event.eventType)) continue;
+        const address = event.nftAddress.toLowerCase();
+        salesByAddress[address] = (salesByAddress[address] ?? 0) + 1;
+      }
+      return summaryResponse(JSON.stringify({
+        collections: result.collections,
+        salesByAddress,
+        incomplete: !healthy,
+      }));
+    }
     if(discoverOnly){
       const body = JSON.stringify({
         chainId,configured:true,legacy,stale:result.stale,verifiedAt:result.verifiedAt,collections:result.collections,
@@ -75,12 +97,7 @@ export async function GET(request:Request){
         activity:result.activity.filter(item=>item.eventType==="sold"||item.eventType==="offer_accepted").slice(0,20).map(({id,chainId,eventType,nftAddress,tokenId,seller,buyer,price,transactionHash,blockNumber,logIndex,timestamp})=>({id,chainId,eventType,nftAddress,tokenId,seller,buyer,price,transactionHash,blockNumber,logIndex,timestamp})),
         sync:{caughtUp:result.sync.caughtUp},syncError:result.syncError,
       });
-      const healthy = !result.stale && !result.syncError && result.sync.caughtUp;
-      if (healthy) {
-        if (discoverCache.size >= 32) discoverCache.delete(discoverCache.keys().next().value!);
-        discoverCache.set(discoverKey, { body, expires: Date.now() + 15000 });
-      }
-      return new Response(body, { headers: healthy ? discoverHeaders : { "content-type": "application/json", "cache-control": "no-store" } });
+      return summaryResponse(body);
     }
     if(listingsOnly){
       return Response.json({

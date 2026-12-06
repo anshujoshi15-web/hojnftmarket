@@ -8,62 +8,79 @@ import { getMarketplaceChain, marketplaceChains, type MarketplaceChainId } from 
 import { UsdEstimate } from "../components/usd-estimate";
 
 type Collection={nftAddress:string;floorPrice:string;listingCount:number;latestBlock:number};
-type Activity={nftAddress:string|null;eventType:string};
-type Indexer={collections?:Collection[];activity?:Activity[]};
-type RankedCollection={chainId:MarketplaceChainId;address:string;floorPrice:string|null;listingCount:number;sales:number;latestBlock:number};
+type Indexer = { collections?: Collection[]; salesByAddress?: Record<string, number>; incomplete?: boolean };
+type RankedCollection = { chainId: MarketplaceChainId; address: string; floorPrice: string | null; listingCount: number; sales: number; latestBlock: number };
+const liveChains = Object.values(marketplaceChains).filter(chain => chain.marketplaceStatus === "live");
+type ChainResult = { rows: RankedCollection[]; status: "ready" | "syncing" | "failed" | "loading" };
 
-export default function RankingsPage(){
-  const[rankings,setRankings]=useState<RankedCollection[]>([]);
-  const[loading,setLoading]=useState(true);
-  const[partial,setPartial]=useState(false);
-  useEffect(()=>{
-    let active=true;
-    const chains=Object.values(marketplaceChains).filter(chain=>chain.marketplaceStatus==="live");
-    void Promise.allSettled(chains.map(async chain=>{
-      const response=await fetch(`/api/indexer?chainId=${chain.id}`,{signal:AbortSignal.timeout(15_000)});
-      if(!response.ok)throw new Error(`${chain.name} indexer unavailable`);
-      return {chainId:chain.id as MarketplaceChainId,data:await response.json() as Indexer};
-    })).then(results=>{
-      if(!active)return;
-      const rows:RankedCollection[]=[];
-      let failed=false;
-      for(const result of results){
-        if(result.status!=="fulfilled"){failed=true;continue;}
-        const {chainId,data}=result.value;
-        const byAddress=new Map<string,RankedCollection>();
-        for(const collection of data.collections??[]){
-          const address=collection.nftAddress.toLowerCase();
-          byAddress.set(address,{chainId,address:collection.nftAddress,floorPrice:collection.floorPrice,listingCount:collection.listingCount,sales:0,latestBlock:collection.latestBlock});
+export default function RankingsPage() {
+  const [results, setResults] = useState<Partial<Record<MarketplaceChainId, ChainResult>>>({});
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    for (const chain of liveChains) {
+      const chainId = chain.id;
+      const load = async () => {
+        try {
+          const response = await fetch(`/api/indexer?view=rankings&chainId=${chainId}`, {
+            signal: AbortSignal.any([controller.signal, AbortSignal.timeout(45_000)]),
+          });
+          if (!response.ok) throw new Error("Rankings request failed");
+          const data: Indexer = await response.json();
+          const rows = new Map<string, RankedCollection>();
+          for (const collection of data.collections ?? []) {
+            const key = collection.nftAddress.toLowerCase();
+            rows.set(key, { chainId, address: collection.nftAddress, floorPrice: collection.floorPrice, listingCount: collection.listingCount, sales: 0, latestBlock: collection.latestBlock });
+          }
+          for (const [address, sales] of Object.entries(data.salesByAddress ?? {})) {
+            const row = rows.get(address) ?? { chainId, address, floorPrice: null, listingCount: 0, sales: 0, latestBlock: 0 };
+            rows.set(address, { ...row, sales });
+          }
+          if (!controller.signal.aborted) {
+            setResults(previous => ({ ...previous, [chainId]: { rows: [...rows.values()], status: data.incomplete ? "syncing" : "ready" } }));
+          }
+        } catch {
+          if (!controller.signal.aborted) {
+            setResults(previous => ({ ...previous, [chainId]: { rows: previous[chainId]?.rows ?? [], status: "failed" } }));
+          }
         }
-        for(const activity of data.activity??[]){
-          if(!activity.nftAddress||!["sold","offer_accepted"].includes(activity.eventType))continue;
-          const key=activity.nftAddress.toLowerCase();
-          const row=byAddress.get(key)??{chainId,address:activity.nftAddress,floorPrice:null,listingCount:0,sales:0,latestBlock:0};
-          row.sales+=1;
-          byAddress.set(key,row);
-        }
-        rows.push(...byAddress.values());
-      }
-      rows.sort((a,b)=>b.sales-a.sales||b.listingCount-a.listingCount||b.latestBlock-a.latestBlock);
-      setRankings(rows);
-      setPartial(failed);
-      setLoading(false);
-    });
-    return()=>{active=false;};
-  },[]);
+      };
+      void load();
+    }
+    return () => controller.abort();
+  }, [retry]);
+
+  const rankings = Object.values(results).flatMap(result => result.rows)
+    .sort((a, b) => b.sales - a.sales || b.listingCount - a.listingCount || b.latestBlock - a.latestBlock);
+  const loading = liveChains.some(chain => !results[chain.id] || results[chain.id]?.status === "loading");
+  const failed = liveChains.filter(chain => results[chain.id]?.status === "failed");
+  const syncing = liveChains.filter(chain => results[chain.id]?.status === "syncing");
+
+  function refreshRankings() {
+    setResults(previous => Object.fromEntries(
+      Object.entries(previous).map(([chainId, result]) => [chainId, { ...result, status: "loading" }])
+    ));
+    setRetry(previous => previous + 1);
+  }
+
   return <main className="royal-page">
     <section className="royal-page-hero"><div className="royal-badge"><TrendingUp size={16}/><span>Rankings</span></div><h1>Marketplace Rankings</h1><p>Collections ranked by confirmed marketplace sales, then active listings. Prices stay in each network’s own currency.</p></section>
     <section className="royal-content hoj-rankings-content">
-      {loading?<p className="hoj-rankings-state">Reading confirmed marketplace activity…</p>:<>
-        {partial&&<p className="hoj-rankings-state">Some networks are temporarily unavailable; rankings may be incomplete.</p>}
-        {rankings.length===0?<p className="hoj-rankings-state">No ranked collections are available yet.</p>:<div className="hoj-rankings-list">{rankings.slice(0,50).map((item,index)=>{
+      <div role="status">
+        {loading && <p className="hoj-rankings-state">Loading marketplace activity…</p>}
+        {failed.length > 0 && <p className="hoj-rankings-state">Couldn’t load rankings for {failed.map(chain => chain.name).join(", ")}.</p>}
+        {syncing.length > 0 && <p className="hoj-rankings-state">Rankings are still syncing for {syncing.map(chain => chain.name).join(", ")}.</p>}
+      </div>
+      {!loading && (failed.length > 0 || syncing.length > 0) &&
+        <button className="royal-secondary-button" type="button" onClick={refreshRankings}>Refresh rankings</button>}
+      {rankings.length===0 ? (!loading && failed.length === 0 && syncing.length === 0 &&
+        <p className="hoj-rankings-state">No ranked collections are available yet.</p>) :<div className="hoj-rankings-list">{rankings.slice(0,50).map((item,index)=>{
           const chain=getMarketplaceChain(item.chainId);
           return <Link key={`${item.chainId}:${item.address.toLowerCase()}`} href={`/collection/${item.chainId}/${item.address}`} className="hoj-ranking-row">
             <span className="hoj-ranking-number">{index+1}</span><div className="hoj-ranking-collection"><strong>{item.address.slice(0,8)}…{item.address.slice(-6)}</strong><small>{chain.name}</small></div>
             <div><small>Sales</small><strong>{item.sales}</strong></div><div><small>Listed</small><strong>{item.listingCount}</strong></div><div><small>Floor</small><strong>{item.floorPrice!==null?<>{formatEther(BigInt(item.floorPrice))} {chain.currency}<UsdEstimate wei={item.floorPrice} currency={chain.currency}/></>:"—"}</strong></div>
           </Link>;
         })}</div>}
-      </>}
     </section>
   </main>;
 }

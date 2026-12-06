@@ -392,7 +392,7 @@ async function buildIndex(config:Config,scope:string,db?:D1Database){
   }
   let chunks=0,logsProcessed=0;
   let scanError:string|null=null;
-  if(db&&[109,137,8453].includes(chainId)&&start<=safeLatest){
+  if(db&&[1,109,137,8453].includes(chainId)&&start<=safeLatest){
     try{
       const result=await explorerLogs(config.chain.explorerApiUrl,address,start,safeLatest);
       const decoded=decodeMarketplaceLogs(chainId,result.logs);
@@ -422,7 +422,7 @@ async function buildIndex(config:Config,scope:string,db?:D1Database){
         // Space Arc's capped reads rather than exhausting the public provider.
         if(chainId===5042&&through<safeLatest)await wait(1_000);
       };
-      if([109,8453].includes(chainId)||chainId===137&&config.rpcUrl!==POLYGON_ARCHIVE_RPC||chainId===5042&&config.chain.explorerApiKey){
+      if([1,109,8453].includes(chainId)||chainId===137&&config.rpcUrl!==POLYGON_ARCHIVE_RPC||chainId===5042&&config.chain.explorerApiKey){
         // Paginated explorer history avoids archive restrictions and thousands
         // of tiny RPC log requests. Every resulting listing is still checked onchain.
         try{
