@@ -173,7 +173,7 @@ export default function ProfilePage() {
   const [missingContract,setMissingContract]=useState("");
   const [missingTokenId,setMissingTokenId]=useState("");
   const [missingNftError,setMissingNftError]=useState("");
-  const [missingNetwork, setMissingNetwork] = useState<25 | 5042>(5042);
+  const [missingNetwork, setMissingNetwork] = useState<25 | 109 | 5042>(109);
   const [verifyingMissingNft,setVerifyingMissingNft]=useState(false);
   const [walletNfts, setWalletNfts] = useState<WalletNft[]>([]);
   const [bulkSelection, setBulkSelection] = useState<{chainId:MarketplaceChainId;collection:string;tokenIds:string[]}|null>(null);
@@ -286,30 +286,50 @@ export default function ProfilePage() {
           }
         }
 
+        let visiblePreview: WalletNft[] = [];
         for (let offset = 0; offset < chainIds.length; offset += 3) {
           await Promise.all(chainIds.slice(offset, offset + 3).map(async chainId => {
-            const [result] = await Promise.allSettled([ (async () => {
-              const timeout = AbortSignal.timeout(30000);
-              const response = await fetch(`/api/wallet-nfts?owner=${encodeURIComponent(address)}&chainId=${chainId}&view=compact`, {
-                signal: AbortSignal.any([controller.signal, timeout]),
+            const url = `/api/wallet-nfts?owner=${encodeURIComponent(address)}&chainId=${chainId}&view=compact`;
+            const request = async (requestUrl: string, timeoutMs: number) => {
+              const response = await fetch(requestUrl, {
+                signal: AbortSignal.any([controller.signal, AbortSignal.timeout(timeoutMs)]),
               });
               const data = await response.json() as WalletNftResponse;
               if (!response.ok && !data.error) throw new Error(`Holdings service returned ${response.status}.`);
               return data;
-            })() ]);
+            };
+            let previewNfts: WalletNft[] = [];
+            let finished = false;
+            const preview = chainId === 109
+              ? request(`${url}&preview=1`, 8_000).then(data => {
+                if (!active || finished || !data.nfts?.length) return;
+                previewNfts = data.nfts.map(nft => ({ ...nft, chainId }));
+                visiblePreview = previewNfts;
+                setWalletNfts([...allNfts, ...visiblePreview]);
+              }).catch(() => {})
+              : Promise.resolve();
+            const [result] = await Promise.allSettled([request(url, chainId === 109 ? 60_000 : 30_000)]);
+            finished = true;
+            await preview;
             if (!active) return;
             collectHoldings(result, chainId);
-            setWalletNfts([...allNfts]);
+            if (result.status === "rejected" || result.value.complete === false) {
+              const known = new Set(allNfts.filter(nft => nft.chainId === chainId)
+                .map(nft => `${nft.contractAddress.toLowerCase()}:${nft.tokenId}`));
+              allNfts.push(...previewNfts.filter(nft => !known.has(`${nft.contractAddress.toLowerCase()}:${nft.tokenId}`)));
+            }
+            if (chainId === 109) visiblePreview = [];
+            setWalletNfts([...allNfts, ...visiblePreview]);
             setExplorerFallbacks([...failedExplorers]);
             setIndexedCoverage([...limitedSources]);
           }));
           if (!active) return;
         }
 
-        for (const manualChainId of [25, 5042] as const) {
+        for (const manualChainId of [25, 109, 5042] as const) {
           if (!chainIds.includes(manualChainId)) continue;
           try {
-            const saved = JSON.parse(localStorage.getItem(`hoj:${manualChainId === 25 ? "cronos" : "arc"}-nfts:${address.toLowerCase()}`) ?? "[]") as Array<{contract:string;tokenId:string}>;
+            const saved = JSON.parse(localStorage.getItem(`hoj:${getMarketplaceChain(manualChainId).slug}-nfts:${address.toLowerCase()}`) ?? "[]") as Array<{contract:string;tokenId:string}>;
             if (Array.isArray(saved)) {
               const verified = await Promise.allSettled(saved.slice(0, 50).map(async item => {
                 const params = new URLSearchParams({ owner: address, chainId: String(manualChainId), contract: item.contract, tokenId: item.tokenId });
@@ -416,7 +436,7 @@ export default function ProfilePage() {
   const magazineCount = walletNfts.filter(nft => isShibMagazine(nft.chainId ?? 109, nft.contractAddress)).length;
   const magazineFilter = `${shibMagazine.chainId}:${shibMagazine.contract}`;
   const holdingsNetwork = selectedChain === "wallet" ? walletChainId : selectedChain;
-  const manualChain = holdingsNetwork === 25 || holdingsNetwork === 5042 ? holdingsNetwork : missingNetwork;
+  const manualChain = holdingsNetwork === 25 || holdingsNetwork === 109 || holdingsNetwork === 5042 ? holdingsNetwork : missingNetwork;
   const activeListingChain = selectedChain === "wallet" && walletChainId in marketplaceChains ? walletChainId as MarketplaceChainId : selectedChain;
   const filteredListings = activeListingChain === "all" 
     ? listings 
@@ -608,7 +628,7 @@ export default function ProfilePage() {
       </section>
 
       <section className="royal-profile-content">
-        {activeTab==="portfolio"&&address&&(holdingsNetwork===25||holdingsNetwork===5042||holdingsNetwork==="all")&&<form className="nft-inline-search profile-nft-search" onSubmit={async event=>{
+        {activeTab==="portfolio"&&address&&(holdingsNetwork===25||holdingsNetwork===109||holdingsNetwork===5042||holdingsNetwork==="all")&&<form className="nft-inline-search profile-nft-search" onSubmit={async event=>{
           event.preventDefault();
           setMissingNftError("");
           setVerifyingMissingNft(true);
@@ -621,7 +641,7 @@ export default function ProfilePage() {
             setWalletNfts(previous=>previous.some(item=>item.chainId===manualChain&&item.contractAddress.toLowerCase()===nft.contractAddress.toLowerCase()&&item.tokenId===nft.tokenId)
               ?previous.map(item=>item.chainId===manualChain&&item.contractAddress.toLowerCase()===nft.contractAddress.toLowerCase()&&item.tokenId===nft.tokenId?nft:item)
               :[...previous,nft]);
-            const storageKey=`hoj:${manualChain === 25 ? "cronos" : "arc"}-nfts:${address.toLowerCase()}`;
+            const storageKey=`hoj:${getMarketplaceChain(manualChain).slug}-nfts:${address.toLowerCase()}`;
             const saved=JSON.parse(localStorage.getItem(storageKey)??"[]") as Array<{contract:string;tokenId:string}>;
             const entries=Array.isArray(saved)?saved:[];
             if(!entries.some(item=>item.contract.toLowerCase()===nft.contractAddress.toLowerCase()&&item.tokenId===nft.tokenId))
@@ -631,8 +651,8 @@ export default function ProfilePage() {
           finally {setVerifyingMissingNft(false);}
         }}>
           <span>Add a missing NFT</span>
-          {holdingsNetwork === "all" && <select aria-label="NFT network" value={manualChain} onChange={event => setMissingNetwork(event.target.value === "25" ? 25 : 5042)}>
-            <option value={25}>Cronos</option><option value={5042}>Arc</option>
+          {holdingsNetwork === "all" && <select aria-label="NFT network" value={manualChain} onChange={event => setMissingNetwork(event.target.value === "25" ? 25 : event.target.value === "109" ? 109 : 5042)}>
+            <option value={25}>Cronos</option><option value={109}>Shibarium</option><option value={5042}>Arc</option>
           </select>}
           <input aria-label="NFT contract address" placeholder="Contract address" value={missingContract} onChange={event=>setMissingContract(event.target.value)} required/>
           <input aria-label="NFT token ID" placeholder="Token ID" value={missingTokenId} onChange={event=>setMissingTokenId(event.target.value)} required/>

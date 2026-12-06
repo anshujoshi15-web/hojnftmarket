@@ -49,6 +49,28 @@ export function parseShibMagazineCovers(html: string): Cover[] {
       // Ignore malformed media links on the publisher page.
     }
   }
+  // Older cover filenames often contain only an IPFS hash. The official
+  // archive lists those editions in reverse order with independently known anchors.
+  const archive = new Map<string, string>();
+  for (const [, articleUrl, img] of html.matchAll(/<a\b[^>]*href="(https:\/\/magazine\.shib\.io\/[^"]+)"[^>]*>\s*(<img\b[^>]*wp-post-image[^>]*>)/gi)) {
+    const imageUrl = publisherImage(img.match(/\bsrc="([^"]+)"/i)?.[1]);
+    if (imageUrl && !archive.has(articleUrl)) archive.set(articleUrl, imageUrl);
+  }
+  const entries = [...archive];
+  const anchor = entries.findIndex(([article]) => article === verifiedOlderCovers[25].articleUrl);
+  if (
+    entries[anchor - 1]?.[0] === verifiedOlderCovers[26].articleUrl &&
+    entries[anchor + 6]?.[0] === "https://magazine.shib.io/nfts-edition-19/" &&
+    entries[anchor + 24]?.[0] === "https://magazine.shib.io/first-woof/" &&
+    /\/Cover-76[-.]/i.test(entries[anchor - 51]?.[1] ?? "")
+  ) {
+    for (const [index, [articleUrl, imageUrl]] of entries.entries()) {
+      const edition = 25 + anchor - index;
+      if (edition >= 1 && edition <= 75) {
+        covers.set(edition, { edition, imageUrl, articleUrl });
+      }
+    }
+  }
   return [...covers.values()];
 }
 
@@ -116,23 +138,36 @@ export async function officialShibMagazineCover(edition: number, refresh = false
   catch (error) { if (coverCache.get(edition)?.promise === promise) coverCache.delete(edition); throw error; }
 }
 
-async function resolveShibMagazineCover(edition: number, refresh: boolean): Promise<Cover> {
-  if (edition >= 1 && edition <= 75) {
-    try {
-      const cover = (await olderMediaCovers(refresh)).find(item => item.edition === edition);
-      if (cover) return cover;
-    } catch { /* The editions page may have a separately numbered cover. */ }
-  } else {
-    try { return await numberedMediaCover(edition, refresh); }
-    catch { /* The editions page may have a numbered image absent from search. */ }
-  }
+async function readArchive(refresh: boolean) {
   const response = await fetch(EDITIONS_URL, {
     headers: { accept: "text/html" },
     signal: AbortSignal.timeout(12_000),
     ...(refresh ? { cache: "no-store" as const } : { next: { revalidate: 60 * 60 * 6 } }),
   });
   if (!response.ok) throw new Error(`Magazine covers returned ${response.status}`);
-  const cover = parseShibMagazineCovers(await response.text()).find(item => item.edition === edition);
-  if (!cover) throw new Error("Edition cover was not found on the official magazine site");
-  return cover;
+  return parseShibMagazineCovers(await response.text());
+}
+
+let archiveCatalog: { expires: number; promise: Promise<Cover[]> } | null = null;
+async function archiveCovers(refresh: boolean) {
+  if (refresh) return readArchive(true);
+  if (archiveCatalog && archiveCatalog.expires > Date.now()) return archiveCatalog.promise;
+  const promise = readArchive(false);
+  archiveCatalog = { expires: Date.now() + 6 * 60 * 60_000, promise };
+  try { return await promise; }
+  catch (error) { if (archiveCatalog?.promise === promise) archiveCatalog = null; throw error; }
+}
+
+async function resolveShibMagazineCover(edition: number, refresh: boolean): Promise<Cover> {
+  try {
+    const cover = (await archiveCovers(refresh)).find(item => item.edition === edition);
+    if (cover) return cover;
+  } catch { /* The publisher media catalog can cover gaps in the archive. */ }
+  if (edition >= 1 && edition <= 75) {
+    const cover = (await olderMediaCovers(refresh)).find(item => item.edition === edition);
+    if (cover) return cover;
+  } else {
+    return numberedMediaCover(edition, refresh);
+  }
+  throw new Error("Edition cover was not found on the official magazine site");
 }

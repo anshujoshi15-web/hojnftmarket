@@ -118,7 +118,7 @@ function marketplaceImageUrl(source: string | null, chainId: MarketplaceChainId,
   if (!source) return metadataImageFallback(chainId, contractAddress, tokenId);
   if (source.startsWith("data:")) return source;
   const ipfsImage = directIpfsImageUrl(source);
-  if (ipfsImage && chainId !== 137 && chainId !== 8453) return ipfsImage;
+  if (ipfsImage && chainId !== 109 && chainId !== 137 && chainId !== 8453) return ipfsImage;
   const params = new URLSearchParams({ chainId: String(chainId), contract: contractAddress, tokenId, source });
   return `/api/nft-image?${params}`;
 }
@@ -160,7 +160,7 @@ function addExplorerItem(nfts: Map<string, WalletNft>, item: ExplorerNft, chainI
     quantity: item.value ?? "1",
     name: item.metadata?.name ?? null,
     collection: item.token?.name ?? item.token?.symbol ?? null,
-    imageUrl: media.imageUrl ? marketplaceImageUrl(media.imageUrl, chainId, contractAddress, tokenId) : null,
+    imageUrl: media.imageUrl || (chainId === 109 && !media.videoUrl) ? marketplaceImageUrl(media.imageUrl, chainId, contractAddress, tokenId) : null,
     videoUrl: media.videoUrl,
     description: item.metadata?.description ?? null,
     externalUrl: mediaUrl(item.metadata?.external_url ?? item.external_app_url),
@@ -219,6 +219,7 @@ async function fetchFromExplorer(
   apiKey: string | undefined,
   address: string,
   chainId: MarketplaceChainId,
+  pageLimit = MAX_PAGES,
 ) {
   const nfts = new Map<string, WalletNft>();
   let pageParams: Record<string, string | number | null> | null = null;
@@ -226,7 +227,7 @@ async function fetchFromExplorer(
   let complete=false;
   let warning="";
   try {
-  for (let page = 0; page < MAX_PAGES; page += 1) {
+  for (let page = 0; page < pageLimit; page += 1) {
     const params = new URLSearchParams({ type: "ERC-721,ERC-1155", items_count: String(PAGE_SIZE) });
     if (apiKey) params.set("apikey", apiKey);
     for (const [key, value] of Object.entries(pageParams ?? {})) {
@@ -459,6 +460,12 @@ export async function GET(request: Request) {
 
   const chainId: MarketplaceChainId = requestedChainId;
   const chain = getMarketplaceChain(chainId);
+  if (chainId === 109 && query.get("preview") === "1") {
+    const { nfts, complete } = await fetchFromExplorer(chain.explorerApiUrl, undefined, address, chainId, 1);
+    return Response.json({ nfts: outputNfts(nfts), complete }, {
+      headers: { "Cache-Control": "private, max-age=30" },
+    });
+  }
   const warnings: string[] = [];
   const runtime = env as unknown as Record<string, string | undefined>;
   const holdings = new Map<string, WalletNft>();

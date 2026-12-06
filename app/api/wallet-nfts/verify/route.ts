@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Enter a valid wallet and NFT contract address." }, { status: 400 });
   }
   const chainId = Number(params.get("chainId") ?? 5042);
-  if (chainId !== 25 && chainId !== 5042) return NextResponse.json({ error: "Choose Cronos or Arc." }, { status: 400 });
+  if (chainId !== 25 && chainId !== 109 && chainId !== 5042) return NextResponse.json({ error: "Choose Cronos, Shibarium, or Arc." }, { status: 400 });
   const canonicalTokenId = BigInt(tokenId).toString();
   const chain = getMarketplaceChain(chainId);
   const runtime = env as unknown as Record<string, string | undefined>;

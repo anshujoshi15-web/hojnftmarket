@@ -60,7 +60,7 @@ function marketplaceImageUrl(source: string | null, chainId: number, contract: s
   const ipfsImage = directIpfsImageUrl(source);
   // Polygon artwork must retain the resolver's alternate gateways and cached
   // provider images when a collection's original IPFS host is unavailable.
-  if (ipfsImage && chainId !== 137) return ipfsImage;
+  if (ipfsImage && chainId !== 109 && chainId !== 137) return ipfsImage;
   const params = new URLSearchParams({ chainId: String(chainId), contract, tokenId });
   if (source) params.set("source", source);
   if (refresh) params.set("refresh", String(Date.now()));
