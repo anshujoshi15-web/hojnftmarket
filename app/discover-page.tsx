@@ -3,7 +3,7 @@
 import { nftDisplayName } from "@/lib/nft-display-name";
 import { useCardMetadata } from "./components/nft-card-metadata";
 
-import { ArrowUpRight, Search, ImageIcon, Maximize2, X } from "lucide-react";
+import { ArrowUpRight, ChevronLeft, ChevronRight, Search, ImageIcon, Maximize2, X } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -11,7 +11,6 @@ import { formatEther } from "viem";
 import { getMarketplaceChain, isMarketplaceChainId, marketplaceChains, type MarketplaceChainId } from "@/lib/marketplace-chains";
 import { DISCOVER_REFRESH_INTERVAL, onMarketplaceUpdate } from "@/lib/marketplace-refresh";
 import { UsdEstimate } from "./components/usd-estimate";
-import AstralsDiscoverDrop from "./components/astrals-discover-drop";
 import { NftCardVideo } from "./components/nft-card-video";
 
 type IndexedListing = {
@@ -24,6 +23,7 @@ type IndexedListing = {
   transactionHash: `0x${string}`;
   createdBlock: number;
   updatedBlock: number;
+  listedAt?: number | null;
   legacy?:boolean;
 };
 
@@ -101,6 +101,68 @@ function DiscoverNftCard({nft,onExpand}:{nft:IndexedListing;onExpand:(url:string
     </Link>
     {BigInt(nft.price)>0n&&<Link className="nft-card-buy-now" href={href}>Buy now <ArrowUpRight size={15}/></Link>}
   </div>;
+}
+
+function RecentCollectionCard({ listing }: { listing: IndexedListing }) {
+  const { ref, metadata } = useCardMetadata(listing);
+  const [failedImages, setFailedImages] = useState<string[]>([]);
+  const name = metadata?.collection?.trim() || shortAddress(listing.nftAddress);
+  const resolver = `/api/nft-image?${new URLSearchParams({
+    chainId: String(listing.chainId), contract: listing.nftAddress, tokenId: listing.tokenId,
+  })}`;
+  const artwork = [metadata?.imageUrl, resolver].find(url => url && !failedImages.includes(url));
+  return <div ref={ref} className="discover-recent-card">
+    <Link href={`/collection/${listing.chainId}/${listing.nftAddress}`}>
+      <div className="discover-recent-art">
+        {artwork ? <Image src={artwork} alt="" fill unoptimized sizes="(max-width: 640px) 72vw, 340px" onError={() => setFailedImages(current => [...current, artwork])} />
+          : <ImageIcon size={28} aria-hidden="true" />}
+      </div>
+      <div className="discover-recent-caption">
+        <span>{getMarketplaceChain(listing.chainId).name}</span>
+        <strong>{name}</strong>
+        <ArrowUpRight size={17} aria-hidden="true" />
+      </div>
+    </Link>
+  </div>;
+}
+
+function RecentCollections({ listings, loading }: { listings: IndexedListing[]; loading: boolean }) {
+  const rail = useRef<HTMLDivElement>(null);
+  const seen = new Set<string>();
+  const collections = [...listings].sort((a, b) =>
+    (b.listedAt ?? 0) - (a.listedAt ?? 0)
+    || (a.chainId === b.chainId ? b.updatedBlock - a.updatedBlock : a.chainId - b.chainId)
+  ).filter(item => {
+    const key = `${item.chainId}:${item.nftAddress.toLowerCase()}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).slice(0, 5);
+
+  function scrollCards(direction: number) {
+    const node = rail.current;
+    if (!node) return;
+    const first = node.firstElementChild;
+    const second = first?.nextElementSibling;
+    const step = first && second ? second.getBoundingClientRect().left - first.getBoundingClientRect().left : node.clientWidth;
+    node.scrollBy({
+      left: direction * step,
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+    });
+  }
+
+  return <section className="discover-recent-collections" aria-labelledby="recent-collections-heading">
+    <div className="discover-recent-heading">
+      <h2 id="recent-collections-heading">Recently listed collections</h2>
+      {collections.length > 1 && <div className="discover-recent-controls">
+        <button type="button" onClick={() => scrollCards(-1)} aria-label="Previous collections"><ChevronLeft size={20} /></button>
+        <button type="button" onClick={() => scrollCards(1)} aria-label="Next collections"><ChevronRight size={20} /></button>
+      </div>}
+    </div>
+    {collections.length ? <div ref={rail} className="discover-recent-rail" tabIndex={0} role="region" aria-label="Scroll recently listed collections">
+      {collections.map(item => <RecentCollectionCard key={nftKey(item)} listing={item} />)}
+    </div> : <p role="status">{loading ? "Loading recently listed collections…" : "No active collections could be loaded."}</p>}
+  </section>;
 }
 
 export default function Home({ children }: { children?: import("react").ReactNode } = {}) {
@@ -254,7 +316,7 @@ export default function Home({ children }: { children?: import("react").ReactNod
         </div>
       </section>
 
-      <AstralsDiscoverDrop />
+      <RecentCollections listings={featuredNFTs} loading={loading} />
       <section className="discover-listings" aria-labelledby="available-nfts">
         <div className="discover-listings-heading">
           <h2 id="available-nfts">Available NFTs</h2>

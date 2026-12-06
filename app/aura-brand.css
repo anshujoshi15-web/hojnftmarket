@@ -1496,3 +1496,81 @@ body :is(main, .court-topbar) :is(input, select, textarea) {
 }
 
 .aura-profile-contract { overflow-wrap: anywhere; }
+
+.discover-recent-collections {
+  width:100%;
+  max-width:1540px;
+  min-width:0;
+  padding:18px var(--discover-gutter) 24px;
+}
+
+.discover-recent-heading {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  margin-bottom:14px;
+}
+
+.discover-recent-heading h2 {
+  margin:0;
+  color:var(--aura-text);
+  font:600 clamp(24px,3.2vw,40px)/1.12 var(--font-serif, Georgia), serif;
+}
+
+.discover-recent-controls { display:flex; flex:none; gap:6px; }
+
+.discover-recent-controls button {
+  display:grid;
+  width:40px;
+  height:40px;
+  place-items:center;
+  border:1px solid var(--aura-border);
+  border-radius:8px;
+  background:var(--aura-control);
+  color:#efc97c;
+  cursor:pointer;
+}
+
+.discover-recent-rail {
+  display:grid;
+  grid-auto-flow:column;
+  grid-auto-columns:min(73%, 288px);
+  gap:14px;
+  overflow-x:auto;
+  overscroll-behavior-inline:contain;
+  scroll-snap-type:x mandatory;
+  padding:3px 3px 10px;
+  scrollbar-color:#947545 var(--aura-control);
+}
+
+.discover-recent-card {
+  min-width:0;
+  overflow:hidden;
+  scroll-snap-align:start;
+  border:1px solid var(--aura-border);
+  border-radius:12px;
+  background:var(--aura-panel);
+}
+
+.discover-recent-card a { display:block; color:inherit; text-decoration:none; }
+.discover-recent-card a:focus-visible { outline-offset:-3px; }
+
+.discover-recent-art {
+  position:relative;
+  display:grid;
+  place-items:center;
+  aspect-ratio:4 / 3;
+  background:var(--aura-control);
+  color:#efc97c;
+}
+
+.discover-recent-art img { object-fit:cover; }
+.discover-recent-caption { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 8px; padding:12px; }
+.discover-recent-caption span { grid-column:1 / -1; color:#d4b476; font-size:12px; }
+.discover-recent-caption strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.discover-recent-caption svg { color:#efc97c; }
+
+@media (min-width:900px) {
+  .discover-recent-rail { grid-auto-columns:min(340px, calc((100% - 42px) / 3.5)); }
+}

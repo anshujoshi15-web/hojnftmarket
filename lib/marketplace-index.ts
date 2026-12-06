@@ -16,7 +16,7 @@ export type RpcLog = { data: Hex; topics: [] | [Hex, ...Hex[]]; blockNumber: Hex
 export type Listing = {
   id: string; chainId: number; nftAddress: Address; tokenId: string; seller: Address;
   price: string; transactionHash: Hex; createdBlock: number; updatedBlock: number;
-  tokenType?: "ERC-721" | "ERC-1155"; quantity?: string;
+  tokenType?: "ERC-721" | "ERC-1155"; quantity?: string; listedAt?: number;
 };
 export type Activity = {
   id: string; chainId: number; eventType: string; nftAddress: Address | null; tokenId: string | null;
@@ -103,10 +103,10 @@ export function replayEvents(events: Activity[]) {
       const editionId=`${id}:${seller.toLowerCase()}`;
       const quantity=event.eventType==="listed"?event.quantity:event.remaining;
       if(event.eventType==="canceled"||quantity==="0")listings.delete(editionId);
-      else if(quantity&&event.unitPrice)listings.set(editionId,{id:editionId,chainId,nftAddress,tokenId,seller,price:event.unitPrice,quantity,tokenType:"ERC-1155",transactionHash,createdBlock:blockNumber,updatedBlock:blockNumber});
+      else if(quantity&&event.unitPrice)listings.set(editionId,{id:editionId,chainId,nftAddress,tokenId,seller,price:event.unitPrice,quantity,tokenType:"ERC-1155",transactionHash,createdBlock:blockNumber,updatedBlock:blockNumber,listedAt:event.eventType==="listed"?event.timestamp:listings.get(editionId)?.listedAt});
       continue;
     }
-    if (event.eventType === "listed" && seller && price) listings.set(id,{id,chainId,nftAddress,tokenId,seller,price,transactionHash,createdBlock:blockNumber,updatedBlock:blockNumber});
+    if (event.eventType === "listed" && seller && price) listings.set(id,{id,chainId,nftAddress,tokenId,seller,price,transactionHash,createdBlock:blockNumber,updatedBlock:blockNumber,listedAt:event.timestamp});
     if (["sold","canceled","offer_accepted"].includes(event.eventType)) {
       if (!event.seller) event.seller=listings.get(id)?.seller??null;
       listings.delete(id);
@@ -449,12 +449,22 @@ async function buildIndex(config:Config,scope:string,db?:D1Database){
   let {listings,offers,activity}=replayEvents(events);
   if(db){
     const result=await db.batch([
-      db.prepare("SELECT id,chain_id AS chainId,nft_address AS nftAddress,token_id AS tokenId,seller,price,transaction_hash AS transactionHash,created_block AS createdBlock,updated_block AS updatedBlock FROM marketplace_v3_listings WHERE scope=? AND active=1").bind(scope),
+      db.prepare(`SELECT id,chain_id AS chainId,nft_address AS nftAddress,token_id AS tokenId,seller,price,transaction_hash AS transactionHash,created_block AS createdBlock,updated_block AS updatedBlock,
+          (SELECT a.timestamp FROM marketplace_v3_activity a
+           WHERE a.scope=l.scope AND a.nft_address=l.nft_address AND a.token_id=l.token_id
+             AND a.seller=l.seller AND a.event_type='listed'
+           ORDER BY a.block_number DESC,a.log_index DESC LIMIT 1) AS listedAt
+          FROM marketplace_v3_listings l WHERE scope=? AND active=1`).bind(scope),
       db.prepare("SELECT id,chain_id AS chainId,nft_address AS nftAddress,token_id AS tokenId,buyer,amount,expires_at AS expiresAt,status,transaction_hash AS transactionHash,block_number AS blockNumber FROM marketplace_v3_offers WHERE scope=? AND status='active'").bind(scope),
       db.prepare("SELECT id,chain_id AS chainId,event_type AS eventType,nft_address AS nftAddress,token_id AS tokenId,seller,buyer,price,marketplace_fee AS marketplaceFee,royalty_recipient AS royaltyRecipient,royalty_amount AS royaltyAmount,transaction_hash AS transactionHash,block_number AS blockNumber,log_index AS logIndex,timestamp FROM marketplace_v3_activity WHERE scope=? ORDER BY block_number DESC,log_index DESC LIMIT 100").bind(scope),
     ]);
     const editions=await db.batch([
-      db.prepare("SELECT id,chain_id AS chainId,nft_address AS nftAddress,token_id AS tokenId,seller,price,quantity,'ERC-1155' AS tokenType,transaction_hash AS transactionHash,created_block AS createdBlock,updated_block AS updatedBlock FROM marketplace_v4_editions WHERE scope=? AND quantity!='0'").bind(scope),
+      db.prepare(`SELECT id,chain_id AS chainId,nft_address AS nftAddress,token_id AS tokenId,seller,price,quantity,'ERC-1155' AS tokenType,transaction_hash AS transactionHash,created_block AS createdBlock,updated_block AS updatedBlock,
+          (SELECT a.timestamp FROM marketplace_v3_activity a
+           WHERE a.scope=l.scope AND a.nft_address=l.nft_address AND a.token_id=l.token_id
+             AND a.seller=l.seller AND a.event_type='listed'
+           ORDER BY a.block_number DESC,a.log_index DESC LIMIT 1) AS listedAt
+          FROM marketplace_v4_editions l WHERE scope=? AND quantity!='0'`).bind(scope),
       db.prepare("SELECT id,chain_id AS chainId,nft_address AS nftAddress,token_id AS tokenId,buyer,amount,quantity,expires_at AS expiresAt,status,'ERC-1155' AS tokenType,transaction_hash AS transactionHash,block_number AS blockNumber FROM marketplace_v5_edition_offers WHERE scope=? AND status='active'").bind(scope),
     ]);
     listings=[...result[0].results,...editions[0].results] as Listing[];offers=[...result[1].results,...editions[1].results] as IndexedOffer[];activity=result[2].results as Activity[];
