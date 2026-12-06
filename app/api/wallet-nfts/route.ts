@@ -117,7 +117,7 @@ function marketplaceImageUrl(source: string | null, chainId: MarketplaceChainId,
   if (!source) return metadataImageFallback(chainId, contractAddress, tokenId);
   if (source.startsWith("data:")) return source;
   const ipfsImage = directIpfsImageUrl(source);
-  if (ipfsImage && chainId !== 137) return ipfsImage;
+  if (ipfsImage && chainId !== 137 && chainId !== 8453) return ipfsImage;
   const params = new URLSearchParams({ chainId: String(chainId), contract: contractAddress, tokenId, source });
   return `/api/nft-image?${params}`;
 }
@@ -125,20 +125,18 @@ function marketplaceImageUrl(source: string | null, chainId: MarketplaceChainId,
 function explorerCandidates(chainId: MarketplaceChainId) {
   const chain = getMarketplaceChain(chainId);
   const runtime = env as unknown as Record<string, string | undefined>;
-  const configured = runtime[`${chain.slug.toUpperCase()}_EXPLORER_API_URL`];
-  const blockscoutKey = runtime.BLOCKSCOUT_API_KEY;
+  const configured = runtime[`${chain.slug.toUpperCase()}_EXPLORER_API_URL`]?.trim().replace(/\/+$/, "");
+  const blockscoutKey = runtime.BLOCKSCOUT_API_KEY?.trim();
+  const proUrl = `https://api.blockscout.com/${chainId}/api/v2`;
   const candidates: Array<{ url: string; apiKey?: string }> = [];
 
-  // The old cronos.blockscout.com endpoint is no longer an NFT API (404).
-  // Keep user-configured endpoints and the keyed multichain API available.
   for (const url of [configured, chainId === 25 ? undefined : chain.explorerApiUrl]) {
-    if (url && !candidates.some((candidate) => candidate.url === url)) candidates.push({ url });
+    if (!url || candidates.some(candidate => candidate.url === url)) continue;
+    if (url === proUrl && !blockscoutKey) continue;
+    candidates.push({ url, apiKey: url === proUrl ? blockscoutKey : undefined });
   }
-
-  // Blockscout's multichain API is useful when an individual explorer blocks
-  // server requests (notably Robinhood). It requires a Blockscout API key.
-  if (blockscoutKey) {
-    candidates.push({ url: `https://api.blockscout.com/${chainId}/api/v2`, apiKey: blockscoutKey });
+  if (blockscoutKey && !candidates.some(candidate => candidate.url === proUrl)) {
+    candidates.push({ url: proUrl, apiKey: blockscoutKey });
   }
 
   return candidates;
@@ -530,14 +528,11 @@ export async function GET(request: Request) {
     }
   }
 
-  const providerSetupWarning=!providerSucceeded&&chainId===25&&!runtime.CRONOS_EXPLORER_API_URL&&!runtime.BLOCKSCOUT_API_KEY
-    ?"Cronos needs a server-side BLOCKSCOUT_API_KEY or compatible CRONOS_EXPLORER_API_URL for complete ERC-721 and ERC-1155 holdings."
-    :!providerSucceeded&&chainId===5042&&!runtime.BLOCKSCOUT_API_KEY
-      ?"Arc's public explorer requires an API key. OpenSea can omit hidden NFTs; add a missing NFT by contract and token ID to verify it on-chain."
-      :!providerSucceeded&&chainId===7777777&&!runtime.ALCHEMY_API_KEY
-        ?"Zora needs a server-side ALCHEMY_API_KEY for complete wallet NFT holdings; its configured explorer does not provide the required NFT endpoint."
-        :null;
-  if(providerSetupWarning)warnings.push(providerSetupWarning);
+  const limitedNetwork = chainId === 25 || chainId === 5042;
+  const coverageHint = limitedNetwork && !providerSucceeded
+    ? `${chain.name} wallet discovery is limited. Add a missing NFT by contract address and token ID to check ownership.`
+    : undefined;
+  if (coverageHint) warnings.push(coverageHint);
 
   if (!providerSucceeded && holdings.size === 0) {
     try {
@@ -555,7 +550,7 @@ export async function GET(request: Request) {
 
   if (providerSucceeded || holdings.size>0) {
     return Response.json(
-      { owner: address, chainId, nfts: outputNfts([...holdings.values()]), complete:providerSucceeded, source: sources.join(", "), explorerAddressUrl: `${chain.explorerUrl}/address/${address}`, warnings },
+      { owner: address, chainId, nfts: outputNfts([...holdings.values()]), complete:providerSucceeded, coverage: coverageHint ? "indexed-collections" : undefined, source: sources.join(", "), explorerAddressUrl: `${chain.explorerUrl}/address/${address}`, warnings },
       { headers: { "Cache-Control": "private, max-age=30" } },
     );
   }
@@ -567,7 +562,7 @@ export async function GET(request: Request) {
       nfts: [],
       explorerAddressUrl: `${chain.explorerUrl}/address/${address}`,
       warnings,
-      error: providerSetupWarning??(sources.length
+      error: coverageHint ??(sources.length
         ? `Could not verify complete wallet holdings on ${chain.name}; the available RPC scan is limited to recent blocks.`
         : `Could not verify wallet NFTs on ${chain.name}; all configured providers failed.`),
     },
