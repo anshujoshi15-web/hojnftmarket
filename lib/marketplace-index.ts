@@ -338,13 +338,33 @@ export async function explorerLogs(baseUrl:string,address:string,start:number,en
   return {logs,through};
 }
 const statelessSnapshots=new Map<string,{fromBlock:number;through:number;events:Activity[]}>();
-export async function loadMarketplaceIndex(config:Config,db?:D1Database){
-  const scope=`marketplace:v3:${config.chain.id}:${config.address.toLowerCase()}`;
-  const pendingScope=`${scope}:${db?"durable":"stateless"}`;
-  // Serialize concurrent reads in this process; database batches commit events and cursor together.
-  let work=pending.get(pendingScope);
-  if(!work){work=buildWithSnapshot(config,scope,db);pending.set(pendingScope,work);}
-  try{return await work;}finally{if(pending.get(pendingScope)===work)pending.delete(pendingScope);}
+const recentIndexes = new Map<string, { index: VerifiedIndex; expiresAt: number }>();
+
+export async function loadMarketplaceIndex(config: Config, db?: D1Database, reuseRecent = false) {
+  const scope = `marketplace:v3:${config.chain.id}:${config.address.toLowerCase()}`;
+  const pendingScope = `${scope}:${db ? "durable" : "stateless"}:${config.deployBlock}`;
+  // Group concurrent requests and reuse a recent confirmed result for read-only views.
+  const inFlight = pending.get(pendingScope);
+  if (inFlight) return inFlight;
+  const cached = recentIndexes.get(pendingScope);
+  if (reuseRecent && cached && cached.expiresAt > Date.now()) return cached.index;
+  recentIndexes.delete(pendingScope);
+
+  const work = buildWithSnapshot(config, scope, db);
+  pending.set(pendingScope, work);
+  try {
+    const index = await work;
+    if (!index.stale && !index.syncError && index.sync.caughtUp) {
+      if (recentIndexes.size >= 32) {
+        const oldest = recentIndexes.keys().next().value;
+        if (oldest) recentIndexes.delete(oldest);
+      }
+      recentIndexes.set(pendingScope, { index, expiresAt: Date.now() + 15_000 });
+    }
+    return index;
+  } finally {
+    if (pending.get(pendingScope) === work) pending.delete(pendingScope);
+  }
 }
 
 async function buildIndex(config:Config,scope:string,db?:D1Database){

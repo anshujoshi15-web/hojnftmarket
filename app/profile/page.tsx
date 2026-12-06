@@ -75,6 +75,7 @@ type IndexerResponse = {
   syncError?: string | null;
 };
 
+const PROFILE_PAGE_SIZE = 24;
 const profileListingKey = (chainId: number, contract: string, tokenId: string) =>
   `${chainId}:${contract.toLowerCase()}:${tokenId}`;
 const profileListingHref = (chainId: number, contract: string, tokenId: string, legacy = false) =>
@@ -189,6 +190,7 @@ export default function ProfilePage() {
   useEffect(()=>{queueMicrotask(()=>setBulkSelection(null));},[address]);
   const [listings, setListings] = useState<IndexedListing[]>([]);
   const refreshPrices = useRef<() => void>(() => {});
+  const [visibleCards, setVisibleCards] = useState<{ scope: string; count: number }>({ scope: "", count: PROFILE_PAGE_SIZE });
   const [listingFeeds, setListingFeeds] = useState<Partial<Record<number, "loading" | "ready" | "partial">>>({});
   const [activity, setActivity] = useState<IndexedActivity[]>([]);
   const [activityFilter, setActivityFilter] = useState<"all"|IndexedActivity["eventType"]>("all");
@@ -405,13 +407,13 @@ export default function ProfilePage() {
         .sort((a, b) => b.blockNumber - a.blockNumber || b.logIndex - a.logIndex));
     }
 
-    async function refreshNetwork(chainId: MarketplaceChainId) {
-      if (pending.has(chainId)) { refreshAgain.add(chainId); return; }
+    async function refreshNetwork(chainId: MarketplaceChainId, fresh = false) {
+      if (pending.has(chainId)) { if (fresh) refreshAgain.add(chainId); return; }
       pending.add(chainId);
       const complete = await Promise.all([false, true].map(async legacy => {
         const key = `${chainId}:${legacy}`;
         try {
-          const response = await fetch(`/api/indexer?chainId=${chainId}${legacy ? "&legacy=1" : ""}`, {
+          const response = await fetch(`/api/indexer?view=profile&chainId=${chainId}${legacy ? "&legacy=1" : ""}${fresh ? "&fresh=1" : ""}`, {
             signal: AbortSignal.any([controller.signal, AbortSignal.timeout(45_000)]),
           });
           if (controller.signal.aborted) return false;
@@ -437,13 +439,13 @@ export default function ProfilePage() {
       pending.delete(chainId);
       if (controller.signal.aborted) return;
       setListingFeeds(previous => ({ ...previous, [chainId]: complete.every(Boolean) ? "ready" : "partial" }));
-      if (refreshAgain.delete(chainId)) void refreshNetwork(chainId);
+      if (refreshAgain.delete(chainId)) void refreshNetwork(chainId, true);
     }
 
-    refreshPrices.current = () => refresh();
+    refreshPrices.current = () => refresh(undefined, true);
 
-    function refresh(onlyChainId?: number) {
-      for (const id of liveIds) if (onlyChainId === undefined || id === onlyChainId) void refreshNetwork(id);
+    function refresh(onlyChainId?: number, fresh = false) {
+      for (const id of liveIds) if (onlyChainId === undefined || id === onlyChainId) void refreshNetwork(id, fresh);
     }
 
     queueMicrotask(() => {
@@ -456,14 +458,17 @@ export default function ProfilePage() {
     const refreshVisible = () => { if (!document.hidden) refresh(); };
     const timer = window.setInterval(refreshVisible, MARKETPLACE_REFRESH_INTERVAL);
     window.addEventListener("focus", refreshVisible);
-    const unsubscribe = onMarketplaceUpdate(refresh);
+    const unsubscribe = onMarketplaceUpdate(chainId => refresh(chainId, true));
     return () => { controller.abort(); window.clearInterval(timer); window.removeEventListener("focus", refreshVisible); unsubscribe(); };
   }, [address, selectedChain, walletChainId, networkSelectionReady]);
 
   const collectionsByContract = new Map<string, { key: string; name: string; contract: string }>();
+  const heldByKey = new Map<string, WalletNft>();
   for (const nft of walletNfts) {
     const contract = nft.contractAddress;
-    const key = `${nft.chainId}:${contract.toLowerCase()}`;
+    const chainId = nft.chainId ?? 109;
+    heldByKey.set(profileListingKey(chainId, contract, nft.tokenId), nft);
+    const key = `${chainId}:${contract.toLowerCase()}`;
     const name = nft.collection?.trim();
     const previous = collectionsByContract.get(key);
     if (!previous || (name && previous.name === "Unknown collection")) {
@@ -506,9 +511,21 @@ export default function ProfilePage() {
     ? listings 
     : listings.filter(l => l.chainId === activeListingChain);
   const matchingListings=filteredListings.filter(listing=>{
-    const held=walletNfts.find(nft=>nft.chainId===listing.chainId&&nft.contractAddress.toLowerCase()===listing.nftAddress.toLowerCase()&&nft.tokenId===listing.tokenId);
+    const held=heldByKey.get(profileListingKey(listing.chainId, listing.nftAddress, listing.tokenId));
     return matchesNftQuery(nftQuery,[held?.name,held?.collection,listing.nftAddress,listing.tokenId,getMarketplaceChain(listing.chainId).name]);
   });
+  const matchingCollections = new Map<string, { nft: WalletNft; count: number }>();
+  if (collectionView && activeTab === "portfolio") {
+    for (const nft of filteredNfts) {
+      const key = `${nft.chainId ?? 109}:${nft.contractAddress.toLowerCase()}`;
+      const collection = matchingCollections.get(key);
+      if (collection) collection.count++;
+      else matchingCollections.set(key, { nft, count: 1 });
+    }
+  }
+  const cardScope = JSON.stringify([address, activeTab, selectedChain, walletChainId, collectionView, collectionFilter, statusFilter, nftQuery]);
+  const cardLimit = visibleCards.scope === cardScope ? visibleCards.count : PROFILE_PAGE_SIZE;
+  const cardTotal = activeTab === "listings" ? matchingListings.length : collectionView ? matchingCollections.size : filteredNfts.length;
   const filteredActivity=activity.filter(item=>activityFilter==="all"||item.eventType===activityFilter);
   const visibleActivity=filteredActivity.slice(0,activityLimit);
   const selectedCount=bulkSelection?.tokenIds.length??0;
@@ -757,14 +774,13 @@ export default function ProfilePage() {
             {activeTab === "portfolio" && (
               <><div className="royal-portfolio-grid">
                 {filteredNfts.length > 0 ? (
-                  collectionView ? profileCollections.map(collection => {
-                    const items = filteredNfts.filter(nft => `${nft.chainId}:${nft.contractAddress.toLowerCase()}` === collection.key);
-                    if (!items.length) return null;
-                    return <button className="aura-profile-collection" key={collection.key} onClick={() => {setCollectionFilter(collection.key);setCollectionView(false);}}>
-                      <NftArtwork imageUrl={items[0].imageUrl} name={collection.name}/>
-                      <strong>{collection.name}</strong><span title={collection.contract}>{shortContract(collection.contract)} · {items.length} items</span>
+                  collectionView ? [...matchingCollections].slice(0, cardLimit).map(([key, { nft, count }]) => {
+                    const name = collectionsByContract.get(key)?.name ?? "Unknown collection";
+                    return <button className="aura-profile-collection" key={key} onClick={() => {setCollectionFilter(key);setCollectionView(false);}}>
+                      <NftArtwork imageUrl={nft.imageUrl} name={name}/>
+                      <strong>{name}</strong><span title={nft.contractAddress}>{shortContract(nft.contractAddress)} · {count} items</span>
                     </button>;
-                  }) : filteredNfts.map((nft) => {
+                  }) : filteredNfts.slice(0, cardLimit).map((nft) => {
                     const nftChainId = nft.chainId || 109; // Default to Shibarium if not set
                     const isEdition=isEditionNft(nft);
                     const nftListings = pricesByNft.get(profileListingKey(nftChainId, nft.contractAddress, nft.tokenId)) ?? [];
@@ -775,7 +791,7 @@ export default function ProfilePage() {
                     const selected=bulkSelection?.chainId===nftChainId&&bulkSelection.collection.toLowerCase()===nft.contractAddress.toLowerCase()&&bulkSelection.tokenIds.includes(nft.tokenId);
                     
                     return (
-                      <div key={`${nftChainId}-${nft.contractAddress}-${nft.tokenId}`} className="royal-profile-nft-choice"><Link href={nftHref} className="royal-profile-nft">
+                      <div key={`${nftChainId}-${nft.contractAddress}-${nft.tokenId}`} className="royal-profile-nft-choice"><Link href={nftHref} className="royal-profile-nft" prefetch={false}>
                         <NftArtwork key={nft.videoUrl ?? nft.imageUrl ?? "no-media"} imageUrl={nft.imageUrl} videoUrl={nft.videoUrl} name={nftDisplayName(nft.name, nft.collection, nft.tokenId)} />
                         <div className="royal-nft-details">
                           <small>{nft.collection?.trim() || collectionsByContract.get(`${nft.chainId}:${nft.contractAddress.toLowerCase()}`)?.name || "Unknown collection"}</small>
@@ -796,7 +812,7 @@ export default function ProfilePage() {
                         </div>
                       </Link><div className="aura-profile-card-actions">
                         <button type="button" onClick={() => setPreview(nft)}>Quick view</button>
-                        {activeListing || (isMarketplaceChainId(nftChainId) && isMarketplaceLive(nftChainId)) ? <Link href={nftHref}>{activeListing ? "Manage listing" : "List"}</Link> : null}
+                        {activeListing || (isMarketplaceChainId(nftChainId) && isMarketplaceLive(nftChainId)) ? <Link href={nftHref} prefetch={false}>{activeListing ? "Manage listing" : "List"}</Link> : null}
                       </div><label className="royal-profile-select" title={selectionReason??"Select for listing"}><input type="checkbox" aria-label={selectionReason??`Select ${nftDisplayName(nft.name, nft.collection, nft.tokenId)} for listing`} checked={!!selected} disabled={!!selectionReason||(selectedCount>=20&&!selected)} onChange={event=>{if(isMarketplaceChainId(nftChainId))toggleBulkNft(nft,nftChainId,event.target.checked);}}/></label></div>
                     );
                   })
@@ -813,9 +829,9 @@ export default function ProfilePage() {
             {activeTab === "listings" && (
               <div className="royal-listings-grid">
                 {matchingListings.length > 0 ? (
-                  matchingListings.map((listing) => {
+                  matchingListings.slice(0, cardLimit).map((listing) => {
                     const chain = getMarketplaceChain(listing.chainId);
-                    const held = walletNfts.find(nft => nft.chainId === listing.chainId && nft.contractAddress.toLowerCase() === listing.nftAddress.toLowerCase() && nft.tokenId === listing.tokenId);
+                    const held = heldByKey.get(profileListingKey(listing.chainId, listing.nftAddress, listing.tokenId));
                     return (
                       <div key={`${listing.id}:${listing.legacy}`} className="royal-listing-card">
                         <div className="royal-listing-price">
@@ -824,7 +840,7 @@ export default function ProfilePage() {
                         </div>
                         <div className="royal-listing-details">
                           <small>{chain.name}{listing.legacy ? " · Earlier marketplace" : ""}</small>
-                          <ProfileNftTitle chainId={listing.chainId} contract={listing.nftAddress} tokenId={listing.tokenId} name={held?.name} collection={held?.collection} /><Link href={profileListingHref(listing.chainId, listing.nftAddress, listing.tokenId, listing.legacy)}>Manage listing</Link>
+                          <ProfileNftTitle chainId={listing.chainId} contract={listing.nftAddress} tokenId={listing.tokenId} name={held?.name} collection={held?.collection} /><Link href={profileListingHref(listing.chainId, listing.nftAddress, listing.tokenId, listing.legacy)} prefetch={false}>Manage listing</Link>
                           <p>{listing.nftAddress.slice(0, 8)}…</p>
                         </div>
                       </div>
@@ -839,6 +855,10 @@ export default function ProfilePage() {
               </div>
             )}
 
+            {(activeTab === "portfolio" || activeTab === "listings") && cardTotal > cardLimit &&
+              <button type="button" className="royal-secondary-button" onClick={() => setVisibleCards({ scope: cardScope, count: cardLimit + PROFILE_PAGE_SIZE })}>
+                {activeTab === "listings" ? "Show more listings" : collectionView ? "Show more collections" : "Show more NFTs"} ({cardLimit} of {cardTotal})
+              </button>}
             {activeTab === "activity" && (
               <div className="profile-activity-layout">
                 <aside className="profile-activity-sidebar"><h2>Status</h2><div className="profile-activity-chips">{([ ["all","All"],["sold","Sale"],["listed","Listing"],["canceled","Cancellation"],["withdrawn","Withdrawal"] ] as const).map(([value,label])=><button key={value} type="button" className={activityFilter===value?"active":""} aria-pressed={activityFilter===value} onClick={()=>{setActivityFilter(value);setActivityLimit(30);}}>{label}</button>)}</div><p>Confirmed activity on House of Joshi marketplace contracts.</p></aside>

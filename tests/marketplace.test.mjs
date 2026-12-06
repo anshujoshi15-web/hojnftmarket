@@ -99,9 +99,11 @@ test("stateless indexing scans from deployment even beyond the old recent-block 
 test("active listings expose the on-chain asking price when indexed price differs", async () => {
   const originalFetch = globalThis.fetch;
   const marketplace = "0x4444444444444444444444444444444444444444";
-  const onchainPrice = parseEther("2");
+  let onchainPrice = parseEther("2");
+  let rpcCalls = 0;
   const abi = [...marketplaceAbi, ...erc721Abi];
   globalThis.fetch = async (_url, options) => {
+    rpcCalls++;
     const request = JSON.parse(options.body);
     let result;
     if (request.method === "eth_blockNumber") result = "0xa";
@@ -116,14 +118,24 @@ test("active listings expose the on-chain asking price when indexed price differ
     return Response.json({ jsonrpc: "2.0", id: request.id, result });
   };
   try {
-    const result = await loadMarketplaceIndex({
+    const config = {
       chain: { id: 4663, confirmations: 12 },
       address: marketplace,
       deployBlock: "1",
       rpcUrl: "https://reprice-test.invalid",
-    });
+    };
+    const result = await loadMarketplaceIndex(config);
     assert.deepEqual(result.listings.map(item => item.price), [String(onchainPrice)]);
     assert.equal(result.collections[0].floorPrice, String(onchainPrice));
+
+    const initialRpcCalls = rpcCalls;
+    assert.equal(await loadMarketplaceIndex(config, undefined, true), result);
+    assert.equal(rpcCalls, initialRpcCalls);
+
+    onchainPrice = parseEther("3");
+    const refreshed = await loadMarketplaceIndex(config);
+    assert.ok(rpcCalls > initialRpcCalls);
+    assert.equal(refreshed.listings[0].price, String(onchainPrice));
   } finally {
     globalThis.fetch = originalFetch;
   }

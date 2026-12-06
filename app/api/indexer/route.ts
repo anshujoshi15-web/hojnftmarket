@@ -21,6 +21,8 @@ export async function GET(request:Request){
   const listingsOnly=query.get("view")==="listings";
   const discoverOnly=query.get("view")==="discover";
   const rankingsOnly=query.get("view")==="rankings";
+  const profileOnly=query.get("view")==="profile";
+  const fresh=query.get("fresh")==="1";
   if(!isMarketplaceChainId(chainId))return Response.json({error:"Unsupported chain",configured:false,listings:[],activity:[],offers:[]},{status:400});
   const runtime=env as unknown as RuntimeEnv,config=chainConfig(runtime,chainId);
   const base={chainId,chain:config.chain.name,currency:config.chain.currency,explorerUrl:config.chain.explorerUrl};
@@ -65,17 +67,28 @@ export async function GET(request:Request){
     return Response.json({ ...base, configured: true, marketplaceAddress: market, listings: checked.filter(item => item !== null), issues, activity: [], sync: { caughtUp: true } }, { headers: { "cache-control": "no-store" } });
   }
   const summaryKey = `${query.get("view")}:${chainId}:${selected.address.toLowerCase()}:${selected.deployBlock}:${legacy}`;
-  const cached = discoverOnly || rankingsOnly ? summaryCache.get(summaryKey) : undefined;
+  const summaryView = discoverOnly || rankingsOnly || profileOnly;
+  const cached = summaryView && !fresh ? summaryCache.get(summaryKey) : undefined;
   if (cached && cached.expires > Date.now()) return new Response(cached.body, { headers: summaryHeaders });
   try{
-    const result=await loadMarketplaceIndex(selected,runtime.DB);
+    const result=await loadMarketplaceIndex(selected,runtime.DB,summaryView&&!fresh);
     const healthy = !result.stale && !result.syncError && result.sync.caughtUp;
     function summaryResponse(body: string) {
       if (healthy) {
         if (summaryCache.size >= 32) summaryCache.delete(summaryCache.keys().next().value!);
         summaryCache.set(summaryKey, { body, expires: Date.now() + 15000 });
       }
-      return new Response(body, { headers: healthy ? summaryHeaders : { "content-type": "application/json", "cache-control": "no-store" } });
+      return new Response(body, { headers: healthy && !fresh ? summaryHeaders : { "content-type": "application/json", "cache-control": "no-store" } });
+    }
+    if (profileOnly) {
+      return summaryResponse(JSON.stringify({
+        configured: true,
+        stale: result.stale,
+        listings: result.listings,
+        activity: result.activity,
+        sync: { caughtUp: result.sync.caughtUp },
+        syncError: result.syncError,
+      }));
     }
     if (rankingsOnly) {
       const salesByAddress: Record<string, number> = {};
