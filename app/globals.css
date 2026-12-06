@@ -10125,6 +10125,7 @@ article.royal-profile-nft > a {
 }
 
 .royal-collection-header.opensea-style.no-banner .royal-collection-avatar {
+  flex-shrink:0;
   margin-top:0;
   transform:none;
   border:2px solid var(--royal-border);
@@ -10137,9 +10138,10 @@ article.royal-profile-nft > a {
 
 .royal-collection-header-content {
   display:flex;
+  flex-wrap:wrap;
   justify-content:space-between;
-  align-items:flex-start;
-  gap:24px;
+  align-items:center;
+  gap:16px 24px;
   padding:20px clamp(20px,4vw,60px);
   max-width:1400px;
   margin:0 auto;
@@ -10149,13 +10151,15 @@ article.royal-profile-nft > a {
   display:flex;
   align-items:center;
   gap:16px;
-  flex:1;
+  flex:1 1 380px;
+  min-width:0;
 }
 
 .royal-collection-name-section {
   display:flex;
   flex-direction:column;
   gap:8px;
+  min-width:0;
 }
 
 .royal-collection-name-section h1 {
@@ -10164,6 +10168,7 @@ article.royal-profile-nft > a {
   font-weight:600;
   color:var(--royal-white);
   line-height:1.2;
+  overflow-wrap:anywhere;
   margin:0;
 }
 
@@ -10187,6 +10192,8 @@ article.royal-profile-nft > a {
 
 .royal-collection-actions-row {
   display:flex;
+  flex-wrap:wrap;
+  max-width:100%;
   gap:8px;
   align-items:center;
 }
@@ -10671,14 +10678,8 @@ article.royal-profile-nft > a {
     display:none;
   }
 
-  .royal-collection-header-content {
-    flex-direction:column;
-    align-items:flex-start;
-  }
-
   .royal-collection-avatar-row {
-    flex-direction:column;
-    align-items:flex-start;
+    flex-basis:100%;
   }
 
   .royal-collection-actions-row {
@@ -10706,13 +10707,12 @@ article.royal-profile-nft > a {
   }
 
   .royal-collection-avatar-row {
-    flex-direction:column;
-    align-items:flex-start;
     gap:12px;
   }
 
   .royal-collection-header.opensea-style.no-banner .royal-collection-avatar {
-    margin-top:0;
+    width:64px;
+    height:64px;
   }
 
   .royal-collection-stats-bar.opensea-style {
