@@ -1,5 +1,6 @@
 "use client";
 
+import { nftDisplayName } from "@/lib/nft-display-name";
 import { NftReportLink } from "./components/nft-report-link";
 
 import { saveCartPrice } from "@/lib/cart-price";
@@ -242,7 +243,7 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
     const ok=await transaction.run("Purchase",async send=>{
       await checkNftPurchase(publicClient, marketplaceAddress, { ...listing, nftAddress });
       const receipt=await send({address:marketplaceAddress,abi:marketplaceAbi,functionName:"buyItem",args:[listing.nftAddress,BigInt(listing.tokenId)],value:BigInt(listing.price)});
-      notifyNFTPurchased(address,nft?.name??`Token #${tokenId}`,formatEther(BigInt(listing.price)),chain.currency,marketChainId,receipt.transactionHash,nftAddress,tokenId);
+      notifyNFTPurchased(address,nftDisplayName(nft?.name, nft?.collection, tokenId),formatEther(BigInt(listing.price)),chain.currency,marketChainId,receipt.transactionHash,nftAddress,tokenId);
     });
     if(ok)setIndexer(current=>current?{...current,listings:current.listings.filter(item=>item.id!==listing.id)}:current);
     refreshTrading();
@@ -277,11 +278,11 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
 
   async function copyContract(){await navigator.clipboard.writeText(contract);setCopied(true);window.setTimeout(()=>setCopied(false),1400);}
   async function share(){
-    const data={title:nft?.name??`Token #${tokenId}`,text:`View ${nft?.name??`Token #${tokenId}`} on The House of Joshi NFT Marketplace`,url:window.location.href};
+    const data={title:nftDisplayName(nft?.name, nft?.collection, tokenId),text:`View ${nftDisplayName(nft?.name, nft?.collection, tokenId)} on The House of Joshi NFT Marketplace`,url:window.location.href};
     if(navigator.share)await navigator.share(data);else{await navigator.clipboard.writeText(window.location.href);setStatus("NFT link copied.");}
   }
   function socialShare(service:"x"|"facebook"|"telegram"){
-    const text=encodeURIComponent(`${nft?.name??`Token #${tokenId}`} · The House of Joshi NFT Marketplace`);
+    const text=encodeURIComponent(`${nftDisplayName(nft?.name, nft?.collection, tokenId)} · The House of Joshi NFT Marketplace`);
     const url=encodeURIComponent(window.location.href);
     const targets={x:`https://twitter.com/intent/tweet?text=${text}&url=${url}`,facebook:`https://www.facebook.com/sharer/sharer.php?u=${url}`,telegram:`https://t.me/share/url?url=${url}&text=${text}`};
     window.open(targets[service],"_blank","noopener,noreferrer");
@@ -350,7 +351,7 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
       <div className="royal-nft-info-scroll" aria-label="NFT information">
       <div className="royal-nft-details">
         <div className="royal-nft-header">
-          <h1>{nft?.name??`Token ${displayTokenId}`}</h1>
+          <h1>{nftDisplayName(nft?.name, nft?.collection, tokenId)}</h1>
           <Link className="royal-collection-link" href={`/collection/${marketChainId}/${contract}`}>{nft?.collection??short(contract)} <ArrowUpRight size={14} aria-hidden="true"/></Link>
         </div>
 
@@ -536,7 +537,7 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
               {nft?.imageUrl?<div className="royal-listing-nft-image" style={{backgroundImage:`url(${nft.imageUrl})`}}/>:<div className="royal-listing-nft-placeholder"><ImageIcon size={48}/></div>}
             </div>
             <div className="royal-listing-nft-details">
-              <h3>{nft?.name??`Token #${tokenId}`}</h3>
+              <h3>{nftDisplayName(nft?.name, nft?.collection, tokenId)}</h3>
               <p>Token #{tokenId} · {chain.name}</p>
             </div>
           </div>

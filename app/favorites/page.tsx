@@ -1,5 +1,6 @@
 "use client";
 
+import { nftDisplayName } from "@/lib/nft-display-name";
 import { Heart, ImageIcon, Search, Trash2 } from "lucide-react";
 import { SavedMarketSearches } from "@/app/components/saved-market-searches";
 import { FollowedCollections } from "@/app/components/followed-collections";
@@ -55,12 +56,12 @@ export default function FavoritesPage(){
             delete next[item.id];
             return next;
           });
-        }}/>{item.name ?? `Token #${item.tokenId}`}</label>
+        }}/>{nftDisplayName(item.name, item.collection, item.tokenId)}</label>
         {Object.hasOwn(showcase, item.id) && <input aria-label={`Note for ${item.name ?? item.tokenId}`} placeholder="Optional note" maxLength={100} value={showcase[item.id]} onChange={event => setShowcase({...showcase, [item.id]: event.target.value})} />}
       </div>)}
       {selected.length > 0 && <Link className="royal-view-all" href={`/showcase?${params}`}>Open shareable showcase →</Link>}
     </details>}
     {items.length>0&&<label className="nft-inline-search"><Search size={17} aria-hidden="true"/><input type="search" value={query} onChange={event=>setQuery(event.target.value)} aria-label="Search saved NFTs" placeholder="Search saved NFTs"/></label>}
-    {loading?<div className="royal-loading-grid">{[...Array(4)].map((_,i)=><div key={i} className="royal-skeleton-card"/>)}</div>:matching.length?<div className="royal-portfolio-grid">{matching.map(item=>{const chain=getMarketplaceChain(item.chainId);return <article key={item.id} className="royal-profile-nft"><Link href={`/nft/${item.chainId}/${item.contract}/${item.tokenId}`}><div className="royal-nft-image" style={!item.videoUrl&&item.imageUrl?{backgroundImage:`url(${item.imageUrl})`}:undefined}>{item.videoUrl?<NftCardVideo src={item.videoUrl} poster={item.imageUrl} label={item.name??`Token #${item.tokenId}`}/>:!item.imageUrl&&<ImageIcon size={32}/>}</div><div className="royal-nft-details"><small>{item.collection??chain.name}</small><h3>{item.name??`Token #${item.tokenId}`}</h3><span>{chain.name}</span></div></Link><button className="royal-favorite-remove" onClick={()=>remove(item.id)} aria-label={`Remove ${item.name??`token ${item.tokenId}`} from favorites`}><Trash2 size={15}/> Remove</button></article>;})}</div>:<div className="royal-empty-state"><Heart size={48}/><h2>{items.length?"No matching NFTs":"No Favorites Yet"}</h2><p>{items.length?"Try a different name, network, contract or token ID.":"Save an NFT from its item page or marketplace card."}</p>{!items.length&&<Link className="royal-primary-button" href="/market">Explore NFTs</Link>}</div>}
+    {loading?<div className="royal-loading-grid">{[...Array(4)].map((_,i)=><div key={i} className="royal-skeleton-card"/>)}</div>:matching.length?<div className="royal-portfolio-grid">{matching.map(item=>{const chain=getMarketplaceChain(item.chainId);return <article key={item.id} className="royal-profile-nft"><Link href={`/nft/${item.chainId}/${item.contract}/${item.tokenId}`}><div className="royal-nft-image" style={!item.videoUrl&&item.imageUrl?{backgroundImage:`url(${item.imageUrl})`}:undefined}>{item.videoUrl?<NftCardVideo src={item.videoUrl} poster={item.imageUrl} label={nftDisplayName(item.name, item.collection, item.tokenId)}/>:!item.imageUrl&&<ImageIcon size={32}/>}</div><div className="royal-nft-details"><small>{item.collection??chain.name}</small><h3>{nftDisplayName(item.name, item.collection, item.tokenId)}</h3><span>{chain.name}</span></div></Link><button className="royal-favorite-remove" onClick={()=>remove(item.id)} aria-label={`Remove ${item.name??`token ${item.tokenId}`} from favorites`}><Trash2 size={15}/> Remove</button></article>;})}</div>:<div className="royal-empty-state"><Heart size={48}/><h2>{items.length?"No matching NFTs":"No Favorites Yet"}</h2><p>{items.length?"Try a different name, network, contract or token ID.":"Save an NFT from its item page or marketplace card."}</p>{!items.length&&<Link className="royal-primary-button" href="/market">Explore NFTs</Link>}</div>}
   </section></main>;
 }

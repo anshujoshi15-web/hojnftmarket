@@ -1,5 +1,6 @@
 "use client";
 
+import { nftDisplayName } from "@/lib/nft-display-name";
 import { CollectionContractStatus } from "@/app/components/collection-contract-status";
 import { NftReportLink } from "@/app/components/nft-report-link";
 import { saveCartPrice } from "@/lib/cart-price";
@@ -646,11 +647,11 @@ export default function CollectionPage({ params }: { params: Promise<{ chainId: 
                             className="royal-nft-card opensea-style"
                           >
                             <div className="royal-nft-image">
-                              {nft.videoUrl ? <NftCardVideo src={nft.videoUrl} poster={nft.imageUrl} label={nft.name||`Token #${listing.tokenId}`} style={{width:"100%",height:"100%",objectFit:"cover"}}/> : nft.imageUrl ? (
+                              {nft.videoUrl ? <NftCardVideo src={nft.videoUrl} poster={nft.imageUrl} label={nftDisplayName(nft.name, nft.collection || collectionData?.name, listing.tokenId)} style={{width:"100%",height:"100%",objectFit:"cover"}}/> : nft.imageUrl ? (
                                 <>
                                   <img 
                                     src={nft.imageUrl} 
-                                    alt={nft.name || `Token #${listing.tokenId}`} 
+                                    alt={nftDisplayName(nft.name, nft.collection || collectionData?.name, listing.tokenId)}
                                     onClick={(e) => {
                                       e.preventDefault();
                                       setLightboxImage(nft.imageUrl);
@@ -675,7 +676,7 @@ export default function CollectionPage({ params }: { params: Promise<{ chainId: 
                             <div className="royal-nft-details">
                               <div className="royal-nft-header">
                                 <small>{collectionData?.name?.slice(0, 2).toUpperCase() || "UNK"}</small>
-                                <strong>#{listing.tokenId}</strong>
+                                <strong>{nftDisplayName(nft.name, nft.collection || collectionData?.name, listing.tokenId)}</strong>
                               </div>
                               <div className="royal-nft-price">
                                 <span>{formatEther(BigInt(listing.price))} {chain.currency}<UsdEstimate wei={listing.price} currency={chain.currency}/></span>

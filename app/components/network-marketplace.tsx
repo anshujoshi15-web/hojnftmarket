@@ -1,5 +1,6 @@
 "use client";
 
+import { nftDisplayName } from "@/lib/nft-display-name";
 import { ArrowUpRight, ExternalLink, Flame, Grid2X2, List, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { formatEther } from "viem";
@@ -248,7 +249,7 @@ function ListedNft({ item, chain }: { item: Listing; chain: ReturnType<typeof ge
       </div>
       <div>
         <small>{nft?.collection ?? item.nftAddress.slice(0, 6) + "…" + item.nftAddress.slice(-4)}</small>
-        <h3>{nft?.name ?? `Token #${item.tokenId}`}</h3>
+        <h3>{nftDisplayName(nft?.name, nft?.collection, item.tokenId)}</h3>
         <p>
           <span>LISTING PRICE</span>
           <strong>{formatEther(BigInt(item.price))} {chain.currency}<UsdEstimate wei={item.price} currency={chain.currency}/></strong>
@@ -290,7 +291,7 @@ function ActivityEvent({ event, chain }: { event: Activity; chain: ReturnType<ty
         </span>
       </div>
       <div>
-        <h3>{nft?.name ?? `Token #${event.tokenId}`}</h3>
+        <h3>{nftDisplayName(nft?.name, nft?.collection, event.tokenId)}</h3>
         <small>{nft?.collection ?? event.nftAddress.slice(0, 6) + "…" + event.nftAddress.slice(-4)}</small>
       </div>
       <div>

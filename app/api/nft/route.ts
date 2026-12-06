@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createPublicClient, getAddress, http } from "viem";
+import { createPublicClient, erc721Abi, getAddress, http } from "viem";
 import { getMarketplaceChain, isMarketplaceChainId } from "@/lib/marketplace-chains";
 import { env } from "@runtime-env";
 import { SHIB_MAGAZINE_CONTRACT } from "@/lib/shib-magazine-cover";
@@ -72,10 +72,13 @@ const tokenUriAbi = [
   { type: "function", name: "uri", stateMutability: "view", inputs: [{ name: "tokenId", type: "uint256" }], outputs: [{ name: "", type: "string" }] },
 ] as const;
 
-async function onchainMetadata(chainId: number, contract: `0x${string}`, tokenId: string, refresh: boolean) {
+function metadataClient(chainId: number) {
   const chain = getMarketplaceChain(chainId);
   const runtime = env as unknown as Record<string, string | undefined>;
-  const client = createPublicClient({ transport: http(runtime[`${chain.slug.toUpperCase()}_RPC_URL`] ?? chain.rpcUrl, { timeout: 8_000 }) });
+  return createPublicClient({ transport: http(runtime[`${chain.slug.toUpperCase()}_RPC_URL`] ?? chain.rpcUrl, { timeout: 8_000 }) });
+}
+
+async function onchainMetadata(client: ReturnType<typeof metadataClient>, contract: `0x${string}`, tokenId: string, refresh: boolean) {
   let uri: string;
   try { uri = await client.readContract({ address: contract, abi: tokenUriAbi, functionName: "tokenURI", args: [BigInt(tokenId)] }); }
   catch { uri = await client.readContract({ address: contract, abi: tokenUriAbi, functionName: "uri", args: [BigInt(tokenId)] }); }
@@ -94,12 +97,18 @@ async function onchainMetadata(chainId: number, contract: `0x${string}`, tokenId
 }
 
 async function onchainMetadataResponse(chainId: number, contract: `0x${string}`, tokenId: string, refresh: boolean) {
-  const metadata = await onchainMetadata(chainId, contract, tokenId, refresh);
+  const client = metadataClient(chainId);
+  const metadata = await onchainMetadata(client, contract, tokenId, refresh);
   if (!metadata) throw new Error("On-chain metadata is empty");
   const media = nftMedia(imageUrl(metadata.image ?? metadata.image_url ?? metadata.image_data), imageUrl(metadata.animation_url));
+  const collection = metadata.name?.trim() ? null : await client.readContract({
+    address: contract,
+    abi: erc721Abi,
+    functionName: "name",
+  }).catch(() => null);
   return NextResponse.json({
     contractAddress: contract, chainId, tokenId,
-    name: metadata.name ?? null, collection: null,
+    name: metadata.name ?? null, collection,
     imageUrl: media.imageUrl ? marketplaceImageUrl(media.imageUrl, chainId, contract, tokenId, refresh) : null,
     videoUrl: media.videoUrl,
     description: metadata.description ?? null,

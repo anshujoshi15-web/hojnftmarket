@@ -1,5 +1,6 @@
 "use client";
 
+import { nftDisplayName } from "@/lib/nft-display-name";
 import { isShibMagazine, shibMagazine } from "@/lib/shib-magazine";
 import { useCardMetadata } from "../components/nft-card-metadata";
 
@@ -130,8 +131,11 @@ function ProfileNftTitle({ chainId, contract, tokenId, name, collection, preview
 }) {
   const originalName = name?.trim();
   const { ref, metadata, loaded } = useCardMetadata({ chainId, nftAddress: contract, tokenId }, !originalName);
-  const title = originalName || metadata?.name?.trim() || collection?.trim() || metadata?.collection?.trim()
-    || (loaded ? "Unnamed NFT" : "Loading NFT name…");
+  const resolvedName = originalName || metadata?.name;
+  const resolvedCollection = collection?.trim() || metadata?.collection;
+  const title = resolvedName || resolvedCollection || loaded
+    ? nftDisplayName(resolvedName, resolvedCollection, tokenId)
+    : "Loading NFT name…";
   return <div ref={ref}>{preview ? <h2 id="aura-profile-preview-title">{title}</h2> : <h3>{title}</h3>}</div>;
 }
 
@@ -683,7 +687,7 @@ export default function ProfilePage() {
                     
                     return (
                       <div key={`${nftChainId}-${nft.contractAddress}-${nft.tokenId}`} className="royal-profile-nft-choice"><Link href={`/nft/${nftChainId}/${nft.contractAddress}/${nft.tokenId}?from=profile`} className="royal-profile-nft">
-                        <NftArtwork key={nft.videoUrl ?? nft.imageUrl ?? "no-media"} imageUrl={nft.imageUrl} videoUrl={nft.videoUrl} name={nft.name || `Token #${nft.tokenId}`} />
+                        <NftArtwork key={nft.videoUrl ?? nft.imageUrl ?? "no-media"} imageUrl={nft.imageUrl} videoUrl={nft.videoUrl} name={nftDisplayName(nft.name, nft.collection, nft.tokenId)} />
                         <div className="royal-nft-details">
                           <small>{nft.collection?.trim() || collectionsByContract.get(`${nft.chainId}:${nft.contractAddress.toLowerCase()}`)?.name || "Unknown collection"}</small>
                           <small title={nft.contractAddress}>{getMarketplaceChain(nftChainId).name} · {shortContract(nft.contractAddress)}</small>
@@ -699,7 +703,7 @@ export default function ProfilePage() {
                       </Link><div className="aura-profile-card-actions">
                         <button type="button" onClick={() => setPreview(nft)}>Quick view</button>
                         {activeListing || (isMarketplaceChainId(nftChainId) && isMarketplaceLive(nftChainId)) ? <Link href={`/nft/${nftChainId}/${nft.contractAddress}/${nft.tokenId}?from=profile`}>{activeListing ? "Manage listing" : "List"}</Link> : null}
-                      </div><label className="royal-profile-select" title={selectionReason??"Select for listing"}><input type="checkbox" aria-label={selectionReason??`Select ${nft.name||`token #${nft.tokenId}`} for listing`} checked={!!selected} disabled={!!selectionReason||(selectedCount>=20&&!selected)} onChange={event=>{if(isMarketplaceChainId(nftChainId))toggleBulkNft(nft,nftChainId,event.target.checked);}}/></label></div>
+                      </div><label className="royal-profile-select" title={selectionReason??"Select for listing"}><input type="checkbox" aria-label={selectionReason??`Select ${nftDisplayName(nft.name, nft.collection, nft.tokenId)} for listing`} checked={!!selected} disabled={!!selectionReason||(selectedCount>=20&&!selected)} onChange={event=>{if(isMarketplaceChainId(nftChainId))toggleBulkNft(nft,nftChainId,event.target.checked);}}/></label></div>
                     );
                   })
                 ) : (
@@ -755,7 +759,7 @@ export default function ProfilePage() {
                       const label={listed:"Listing",sold:"Sale",canceled:"Cancellation",withdrawn:"Withdrawal"}[item.eventType];
                       return <div key={item.id} className="profile-activity-table-row" role="row">
                         <div className="profile-activity-event"><span className={`profile-activity-event-icon ${item.eventType}`}>{item.eventType==="sold"?<TrendingUp size={17}/>:item.eventType==="listed"?<Gift size={17}/>:<Activity size={17}/>}</span><strong>{label}</strong></div>
-                        <div className="profile-activity-item">{item.nftAddress&&item.tokenId?<><NftArtwork imageUrl={imageUrl} name={nft?.name??`Token #${item.tokenId}`}/><Link href={`/nft/${item.chainId}/${item.nftAddress}/${item.tokenId}?from=profile`}>{nft?.name??`Token #${item.tokenId}`}<small>{nft?.collection??`${item.nftAddress.slice(0,6)}…${item.nftAddress.slice(-4)}`}</small></Link></>:<span>Marketplace proceeds</span>}</div>
+                        <div className="profile-activity-item">{item.nftAddress&&item.tokenId?<><NftArtwork imageUrl={imageUrl} name={nftDisplayName(nft?.name, nft?.collection, item.tokenId)}/><Link href={`/nft/${item.chainId}/${item.nftAddress}/${item.tokenId}?from=profile`}>{nftDisplayName(nft?.name, nft?.collection, item.tokenId)}<small>{nft?.collection??`${item.nftAddress.slice(0,6)}…${item.nftAddress.slice(-4)}`}</small></Link></>:<span>Marketplace proceeds</span>}</div>
                         <span className="profile-activity-price">{item.price?`${formatEther(BigInt(item.price))} ${chain.currency}`:"—"}</span>
                         <span className="profile-activity-address">{item.seller?item.seller.toLowerCase()===address.toLowerCase()?"You":`${item.seller.slice(0,6)}…${item.seller.slice(-4)}`:"—"}</span>
                         <span className="profile-activity-address">{item.buyer?item.buyer.toLowerCase()===address.toLowerCase()?"You":`${item.buyer.slice(0,6)}…${item.buyer.slice(-4)}`:"—"}</span>

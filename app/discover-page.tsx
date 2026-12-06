@@ -1,5 +1,6 @@
 "use client";
 
+import { nftDisplayName } from "@/lib/nft-display-name";
 import { useCardMetadata } from "./components/nft-card-metadata";
 
 import { ArrowUpRight, Search, ImageIcon, Maximize2, X } from "lucide-react";
@@ -94,7 +95,7 @@ function DiscoverNftCard({nft,onExpand}:{nft:IndexedListing;onExpand:(url:string
       <div className="royal-nft-image"><FeaturedArtwork listing={nft} media={metadata} metadataLoaded={metadataLoaded} onExpand={onExpand}/><div className="royal-nft-overlay"><span className="royal-quick-view" aria-hidden="true"><Search size={20}/></span></div></div>
       <div className="royal-nft-info">
         <div className="royal-nft-collection"><span>{chain.name}</span><strong>{metadata?.collection??shortAddress(nft.nftAddress)}</strong></div>
-        <h3>{metadata?.name??`Token #${nft.tokenId}`}</h3>
+        <h3>{nftDisplayName(metadata?.name, metadata?.collection, nft.tokenId)}</h3>
         <div className="royal-nft-price"><span>Current Price</span><strong>{formatEther(BigInt(nft.price))} {chain.currency}<UsdEstimate wei={nft.price} currency={chain.currency}/></strong></div>
       </div>
     </Link>
