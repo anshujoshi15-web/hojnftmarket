@@ -1,5 +1,6 @@
 "use client";
 
+import { isShibMagazine, shibMagazine } from "@/lib/shib-magazine";
 import { useCardMetadata } from "../components/nft-card-metadata";
 
 import { WalletOffers } from "../components/offers-panel";
@@ -113,6 +114,10 @@ function ProfileBalance({ chainId, owner }: { chainId: MarketplaceChainId; owner
     query: { refetchInterval: 30_000 },
   });
   return <li>{chain.name} <strong>{balance.isError ? "Unavailable" : balance.data === undefined ? "Checking…" : `${formatEther(balance.data)} ${chain.currency}`}</strong></li>;
+}
+
+function shortContract(contract: string) {
+  return `${contract.slice(0, 6)}…${contract.slice(-4)}`;
 }
 
 function ProfileNftTitle({ chainId, contract, tokenId, name, collection, preview }: {
@@ -373,7 +378,17 @@ export default function ProfilePage() {
     return()=>{active=false;window.clearInterval(timer);window.removeEventListener("focus",onFocus);unsubscribe();};
   },[address,selectedChain,walletChainId,networkSelectionReady]);
 
-  const profileCollections=Array.from(new Map(walletNfts.map(nft=>[`${nft.chainId}:${nft.contractAddress.toLowerCase()}`,{key:`${nft.chainId}:${nft.contractAddress.toLowerCase()}`,name:nft.collection||`${nft.contractAddress.slice(0,6)}…${nft.contractAddress.slice(-4)}`}])).values());
+  const collectionsByContract = new Map<string, { key: string; name: string; contract: string }>();
+  for (const nft of walletNfts) {
+    const contract = nft.contractAddress;
+    const key = `${nft.chainId}:${contract.toLowerCase()}`;
+    const name = nft.collection?.trim();
+    const previous = collectionsByContract.get(key);
+    if (!previous || (name && previous.name === "Unknown collection")) {
+      collectionsByContract.set(key, { key, contract, name: name || "Unknown collection" });
+    }
+  }
+  const profileCollections = [...collectionsByContract.values()];
   function clearCollectionFilters() {
     setNftQuery("");
     setStatusFilter("all");
@@ -394,6 +409,8 @@ export default function ProfilePage() {
     return true;
   });
 
+  const magazineCount = walletNfts.filter(nft => isShibMagazine(nft.chainId ?? 109, nft.contractAddress)).length;
+  const magazineFilter = `${shibMagazine.chainId}:${shibMagazine.contract}`;
   const holdingsNetwork = selectedChain === "wallet" ? walletChainId : selectedChain;
   const manualChain = holdingsNetwork === 25 || holdingsNetwork === 5042 ? holdingsNetwork : missingNetwork;
   const activeListingChain = selectedChain === "wallet" && walletChainId in marketplaceChains ? walletChainId as MarketplaceChainId : selectedChain;
@@ -537,6 +554,11 @@ export default function ProfilePage() {
         </label>}
       <div className="aura-profile-toolbar"><button type="button" onClick={()=>setProfileFilters(open=>!open)} aria-expanded={profileFilters} aria-controls="aura-profile-filters"><SlidersHorizontal size={16}/> Filters</button>
         <button type="button" aria-pressed={selectedChain === 109} onClick={() => {setCollectionFilter("all");chooseNetwork("109");}}>Shibarium</button>
+        {activeTab === "portfolio" && magazineCount > 0 && <button type="button" aria-pressed={collectionFilter === magazineFilter} onClick={() => {
+          clearCollectionFilters();
+          setCollectionFilter(collectionFilter === magazineFilter ? "all" : magazineFilter);
+          setCollectionView(false);
+        }}>{shibMagazine.name} ({magazineCount})</button>}
         <button type="button" aria-pressed={selectedChain === "all"} onClick={() => {setCollectionFilter("all");chooseNetwork("all");}}>All networks</button>
         {activeTab === "portfolio" && <div role="group" aria-label="Collection view">
           <button type="button" aria-pressed={!collectionView} onClick={() => setCollectionView(false)}>Items</button>
@@ -578,7 +600,7 @@ export default function ProfilePage() {
             <option value="not-listed">Not Listed</option>
           </select>
         </div>}
-        {activeTab==="portfolio"&&<label className="royal-filter-group"><span>Collection</span><select value={collectionFilter} onChange={event=>setCollectionFilter(event.target.value)}><option value="all">All collections</option>{profileCollections.map(collection=><option key={collection.key} value={collection.key}>{collection.name}</option>)}</select></label>}
+        {activeTab==="portfolio"&&<label className="royal-filter-group"><span>Collection</span><select value={collectionFilter} onChange={event=>setCollectionFilter(event.target.value)}><option value="all">All collections</option>{profileCollections.map(collection=><option key={collection.key} value={collection.key}>{collection.name} · {shortContract(collection.contract)}</option>)}</select></label>}
       </section>
 
       <section className="royal-profile-content">
@@ -649,7 +671,7 @@ export default function ProfilePage() {
                     if (!items.length) return null;
                     return <button className="aura-profile-collection" key={collection.key} onClick={() => {setCollectionFilter(collection.key);setCollectionView(false);}}>
                       <NftArtwork imageUrl={items[0].imageUrl} name={collection.name}/>
-                      <strong>{collection.name}</strong><span>{items.length} items</span>
+                      <strong>{collection.name}</strong><span title={collection.contract}>{shortContract(collection.contract)} · {items.length} items</span>
                     </button>;
                   }) : filteredNfts.map((nft) => {
                     const nftChainId = nft.chainId || 109; // Default to Shibarium if not set
@@ -663,7 +685,8 @@ export default function ProfilePage() {
                       <div key={`${nftChainId}-${nft.contractAddress}-${nft.tokenId}`} className="royal-profile-nft-choice"><Link href={`/nft/${nftChainId}/${nft.contractAddress}/${nft.tokenId}?from=profile`} className="royal-profile-nft">
                         <NftArtwork key={nft.videoUrl ?? nft.imageUrl ?? "no-media"} imageUrl={nft.imageUrl} videoUrl={nft.videoUrl} name={nft.name || `Token #${nft.tokenId}`} />
                         <div className="royal-nft-details">
-                          <small>{getMarketplaceChain(nftChainId).name} · {nft.collection || `${nft.contractAddress.slice(0, 8)}…`}</small>
+                          <small>{nft.collection?.trim() || collectionsByContract.get(`${nft.chainId}:${nft.contractAddress.toLowerCase()}`)?.name || "Unknown collection"}</small>
+                          <small title={nft.contractAddress}>{getMarketplaceChain(nftChainId).name} · {shortContract(nft.contractAddress)}</small>
                           <ProfileNftTitle chainId={nftChainId} contract={nft.contractAddress} tokenId={nft.tokenId} name={nft.name} collection={nft.collection} />
                           <div className="royal-nft-status">
                             {activeListing ? (
@@ -858,7 +881,8 @@ export default function ProfilePage() {
         <form method="dialog"><button className="market-preview-close" aria-label="Close preview">×</button></form>
         <NftArtwork imageUrl={preview.imageUrl} videoUrl={preview.videoUrl} name={preview.name ?? "NFT artwork"}/>
         <ProfileNftTitle chainId={preview.chainId ?? 109} contract={preview.contractAddress} tokenId={preview.tokenId} name={preview.name} collection={preview.collection} preview />
-        <p>{preview.collection} · {getMarketplaceChain(preview.chainId ?? 109).name}</p>
+        <p>{preview.collection?.trim() || collectionsByContract.get(`${preview.chainId}:${preview.contractAddress.toLowerCase()}`)?.name || "Unknown collection"} · {getMarketplaceChain(preview.chainId ?? 109).name}</p>
+        <p>Contract <code className="aura-profile-contract">{preview.contractAddress}</code></p>
         <p>Token #{preview.tokenId}{preview.quantity && ` · ${preview.quantity} editions owned`}</p>
         {preview.traits?.length > 0 && <dl>{preview.traits.map((trait, index) => <div key={index}><dt>{trait.type}</dt><dd>{trait.value}</dd></div>)}</dl>}
         <Link href={`/nft/${preview.chainId ?? 109}/${preview.contractAddress}/${preview.tokenId}?from=profile`}>View NFT</Link>

@@ -1,3 +1,4 @@
+import { isShibMagazine, shibMagazine } from "@/lib/shib-magazine";
 import { encodeFunctionData, getAddress, keccak256, stringToHex } from "viem";
 import {
   getMarketplaceChain,
@@ -432,9 +433,17 @@ export async function GET(request: Request) {
   const query=new URL(request.url).searchParams;
   const owner = query.get("owner");
   const compact = query.get("view") === "compact";
-  const outputNfts = (nfts: WalletNft[]) => compact
-    ? nfts.map(({contractAddress,tokenId,tokenType,quantity,name,collection,imageUrl,videoUrl,chainId})=>({contractAddress,tokenId,tokenType,quantity,name,collection,imageUrl,videoUrl,chainId}))
-    : nfts;
+  const outputNfts = (nfts: WalletNft[]) => nfts.map(nft => {
+    const {chainId, contractAddress, tokenId} = nft;
+    const item = isShibMagazine(chainId, contractAddress) ? {
+      ...nft,
+      collection: nft.collection?.trim() || shibMagazine.name,
+      imageUrl: nft.imageUrl || `/api/nft-image?${new URLSearchParams({chainId: String(chainId), contract: contractAddress, tokenId})}`,
+    } : nft;
+    if (!compact) return item;
+    const {tokenType, quantity, name, collection, imageUrl, videoUrl} = item;
+    return {chainId, contractAddress, tokenId, tokenType, quantity, name, collection, imageUrl, videoUrl};
+  });
   const requestedChainId = Number(query.get("chainId") ?? 109);
   if (!owner) return Response.json({ error: "A wallet address is required." }, { status: 400 });
   if (!isMarketplaceChainId(requestedChainId)) {

@@ -34,6 +34,7 @@ const navigation: ReadonlyArray<{ href:string; label:string; icon:LucideIcon; ex
   { href: "/rankings", label: "Rankings", icon: TrendingUp },
   { href: "/profile", label: "Profile", icon: UserRound },
   { href: "/wallet", label: "Withdraw", icon: Wallet },
+  { href: "/notifications", label: "Notifications", icon: Bell },
   { href: "/admin", label: "Admin", icon: Shield, admin: true },
 ];
 

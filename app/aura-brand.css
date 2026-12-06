@@ -44,7 +44,7 @@
   outline-offset: 4px;
   border-radius: 4px;
 }
-@media (max-width: 1100px) {
+@media (max-width: 980px) {
   .court-topbar .hoj-primary-nav { display: none; }
 }
 @media (max-width: 420px) {
@@ -1456,3 +1456,43 @@ body :is(main, .court-topbar) :is(input, select, textarea) {
   border-radius: 6px;
   color: #e6c478;
 }
+
+/* Keep the full AURA lockup visible as header controls compress. */
+.court-topbar .court-topbar-brand { flex: 0 0 auto; min-width: 0; }
+.court-topbar .aura-brand-lockup { max-width: none; object-fit: contain; }
+@media (max-width: 1100px) and (min-width: 981px) {
+  .court-topbar { gap: 12px; padding-inline: 16px; }
+  .court-topbar .hoj-primary-nav { gap: 12px; }
+}
+@media (max-width: 620px) {
+  .court-topbar { gap: 8px; padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right)); }
+  .court-topbar .aura-brand-lockup { width: 54px; height: 48px; }
+  .court-topbar-actions { gap: 4px; }
+  .court-topbar-actions > a[aria-label="Search"],
+  .court-topbar-actions > a[aria-label="Favorites"],
+  .court-topbar-actions > .court-notification-wrap { display: none; }
+  .court-topbar-actions :is(.court-header-cart, .court-network-button.symbol-only, .court-mobile-menu-button) {
+    flex: 0 0 44px;
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+  }
+  .court-topbar-actions .wallet-button {
+    max-width: 102px;
+    min-height: 44px;
+    padding-inline: 8px;
+    font-size: 10px;
+    letter-spacing: 0;
+  }
+  .court-mobile-menu > nav { min-height: 0; }
+  .royal-nft-page.aura-item-page { padding-inline: 12px; }
+  .aura-item-page .royal-nft-gallery-nav { min-width: 0; }
+  .aura-item-page .royal-nft-thumbnails { min-width: 0; }
+  .aura-item-page .royal-nft-badges { flex-wrap: wrap; }
+  .aura-profile-page .royal-listings-grid { grid-template-columns: minmax(0, 1fr); }
+  .hoj-cart-row > span { white-space: normal; overflow-wrap: anywhere; }
+  .hoj-cart-row > button { width: 44px; height: 44px; }
+  .hoj-cart-row { grid-template-columns: 48px minmax(0, 1fr) 44px; }
+}
+
+.aura-profile-contract { overflow-wrap: anywhere; }
