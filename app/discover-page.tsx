@@ -1,5 +1,6 @@
 "use client";
 
+import { isShibMagazine, shibMagazine } from "@/lib/shib-magazine";
 import { nftDisplayName } from "@/lib/nft-display-name";
 import { useCardMetadata } from "./components/nft-card-metadata";
 
@@ -106,7 +107,21 @@ function DiscoverNftCard({nft,onExpand}:{nft:IndexedListing;onExpand:(url:string
 function RecentCollectionCard({ listing }: { listing: IndexedListing }) {
   const { ref, metadata } = useCardMetadata(listing);
   const [failedImages, setFailedImages] = useState<string[]>([]);
-  const name = metadata?.collection?.trim() || shortAddress(listing.nftAddress);
+  const [contractName, setContractName] = useState<string>();
+  const { chainId, nftAddress } = listing;
+  const knownName = isShibMagazine(chainId, nftAddress) ? shibMagazine.name : metadata?.collection?.trim();
+  useEffect(() => {
+    if (knownName) return;
+    const controller = new AbortController();
+    const query = new URLSearchParams({ chainId: String(chainId), contract: nftAddress.toLowerCase() });
+    void fetch(`/api/contract-info?${query}`, { signal: controller.signal })
+      .then(response => response.ok ? response.json() as Promise<{ name?: string | null; symbol?: string | null }> : null)
+      .then(data => {
+        if (!controller.signal.aborted) setContractName(data?.name?.trim() || data?.symbol?.trim());
+      }).catch(() => {});
+    return () => controller.abort();
+  }, [chainId, nftAddress, knownName]);
+  const name = knownName || contractName || "Collection";
   const resolver = `/api/nft-image?${new URLSearchParams({
     chainId: String(listing.chainId), contract: listing.nftAddress, tokenId: listing.tokenId,
   })}`;
@@ -119,7 +134,7 @@ function RecentCollectionCard({ listing }: { listing: IndexedListing }) {
       </div>
       <div className="discover-recent-caption">
         <span>{getMarketplaceChain(listing.chainId).name}</span>
-        <strong>{name}</strong>
+        <strong title={knownName || contractName || listing.nftAddress}>{name}</strong>
         <ArrowUpRight size={17} aria-hidden="true" />
       </div>
     </Link>
