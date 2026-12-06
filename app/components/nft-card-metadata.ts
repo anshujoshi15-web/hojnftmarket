@@ -25,12 +25,13 @@ export function loadCardMetadata(item: Identity) {
   return value;
 }
 
-export function useCardMetadata(item: Identity) {
+export function useCardMetadata(item: Identity, enabled = true) {
   const ref = useRef<HTMLDivElement>(null);
   const [result, setResult] = useState<{ key: string; data: Metadata | null }>();
   const { chainId, nftAddress, tokenId } = item;
   const key = cardMetadataKey(item);
   useEffect(() => {
+    if (!enabled) return;
     let active = true;
     const load = () => void loadCardMetadata({ chainId, nftAddress, tokenId }).then(data => {
       if (active) setResult({ key, data });
@@ -45,6 +46,6 @@ export function useCardMetadata(item: Identity) {
     }, { rootMargin: "240px" });
     observer.observe(node);
     return () => { active = false; observer.disconnect(); };
-  }, [chainId, nftAddress, tokenId, key]);
+  }, [chainId, nftAddress, tokenId, key, enabled]);
   return { ref, metadata: result?.key === key ? result.data : null, loaded: result?.key === key };
 }

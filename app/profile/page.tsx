@@ -1,5 +1,7 @@
 "use client";
 
+import { useCardMetadata } from "../components/nft-card-metadata";
+
 import { WalletOffers } from "../components/offers-panel";
 
 import { Sparkles, Wallet, TrendingUp, Activity, Gift, ExternalLink, ImageIcon, ArrowUpRight, Mail, Bell, Search, Copy, Grid2X2, LayoutGrid, SlidersHorizontal } from "lucide-react";
@@ -113,6 +115,21 @@ function ProfileBalance({ chainId, owner }: { chainId: MarketplaceChainId; owner
   return <li>{chain.name} <strong>{balance.isError ? "Unavailable" : balance.data === undefined ? "Checking…" : `${formatEther(balance.data)} ${chain.currency}`}</strong></li>;
 }
 
+function ProfileNftTitle({ chainId, contract, tokenId, name, collection, preview }: {
+  chainId: number;
+  contract: string;
+  tokenId: string;
+  name?: string | null;
+  collection?: string | null;
+  preview?: boolean;
+}) {
+  const originalName = name?.trim();
+  const { ref, metadata, loaded } = useCardMetadata({ chainId, nftAddress: contract, tokenId }, !originalName);
+  const title = originalName || metadata?.name?.trim() || collection?.trim() || metadata?.collection?.trim()
+    || (loaded ? "Unnamed NFT" : "Loading NFT name…");
+  return <div ref={ref}>{preview ? <h2 id="aura-profile-preview-title">{title}</h2> : <h3>{title}</h3>}</div>;
+}
+
 export default function ProfilePage() {
   const { address } = useAccount();
   const walletChainId = useChainId();
@@ -169,7 +186,7 @@ export default function ProfilePage() {
   });
 
   useEffect(()=>{
-    let saved:MarketplaceChainId | "all" | "wallet" | "pick"="wallet";
+    let saved:MarketplaceChainId | "all" | "wallet" | "pick"="all";
     try{
       const value=window.localStorage.getItem("aura-profile-network");
       if(value==="all"||value==="wallet")saved=value;
@@ -199,6 +216,9 @@ export default function ProfilePage() {
       
       setLoading(true);
       setHoldingsError(false);
+      setWalletNfts([]);
+      setExplorerFallbacks([]);
+      setIndexedCoverage([]);
       try {
         // Load notification settings
         try {
@@ -224,53 +244,57 @@ export default function ProfilePage() {
           chainIds = [selectedChain];
         }
 
-        // Keep requests below provider rate limits; a single network failure
-        // must not prevent already-fetched holdings on other networks.
-        const nftResponses: PromiseSettledResult<WalletNftResponse>[] = [];
-        for(let offset=0;offset<chainIds.length;offset+=3){
-          const batch=await Promise.allSettled(chainIds.slice(offset,offset+3).map(async chainId=>{
-            const response=await fetch(`/api/wallet-nfts?owner=${encodeURIComponent(address)}&chainId=${chainId}&view=compact`,{signal:controller.signal});
-            const data=await response.json() as WalletNftResponse;
-            if(!response.ok&&!data.error)throw new Error(`${getMarketplaceChain(chainId).name} holdings service returned ${response.status}.`);
-            return data;
-          }));
-          nftResponses.push(...batch);
-          if(!active)return;
-        }
-        if (!active) return;
-
         const allNfts: WalletNft[] = [];
         const failedExplorers: ExplorerFallback[] = [];
         const limitedSources:string[]=[];
-        nftResponses.forEach((result, index) => {
+        function collectHoldings(result: PromiseSettledResult<WalletNftResponse>, chainId: MarketplaceChainId) {
           if (result.status === "fulfilled" && result.value) {
             const data = result.value as WalletNftResponse;
             if (data.nfts && data.nfts.length > 0) {
               // Add chainId to each NFT from the response
-              const chainId = chainIds[index];
               allNfts.push(...data.nfts.map(nft => ({ ...nft, chainId })));
             }
             if(data.coverage==="indexed-collections"){
-              limitedSources.push(getMarketplaceChain(chainIds[index]).name);
+              limitedSources.push(getMarketplaceChain(chainId).name);
             }else if (data.complete === false || data.error) {
               const reason=data.error??data.warnings?.join("; ")??"The NFT provider could not verify the full wallet history.";
               failedExplorers.push({
-                chainId: chainIds[index],
-                chainName: getMarketplaceChain(chainIds[index]).name,
-                url: data.explorerAddressUrl ?? `${getMarketplaceChain(chainIds[index]).explorerUrl}/address/${address}`,
+                chainId,
+                chainName: getMarketplaceChain(chainId).name,
+                url: data.explorerAddressUrl ?? `${getMarketplaceChain(chainId).explorerUrl}/address/${address}`,
                 reason,
               });
             }
           } else if (result.status === "rejected") {
-            console.error(`Failed to load NFTs from chain ${chainIds[index]}:`, result.reason);
+            console.error(`Failed to load NFTs from chain ${chainId}:`, result.reason);
             failedExplorers.push({
-              chainId: chainIds[index],
-              chainName: getMarketplaceChain(chainIds[index]).name,
-              url: `${getMarketplaceChain(chainIds[index]).explorerUrl}/address/${address}`,
+              chainId,
+              chainName: getMarketplaceChain(chainId).name,
+              url: `${getMarketplaceChain(chainId).explorerUrl}/address/${address}`,
               reason: "The network request failed. Retry this network or use its explorer while the provider recovers.",
             });
           }
-        });
+        }
+
+        for (let offset = 0; offset < chainIds.length; offset += 3) {
+          await Promise.all(chainIds.slice(offset, offset + 3).map(async chainId => {
+            const [result] = await Promise.allSettled([ (async () => {
+              const timeout = AbortSignal.timeout(30000);
+              const response = await fetch(`/api/wallet-nfts?owner=${encodeURIComponent(address)}&chainId=${chainId}&view=compact`, {
+                signal: AbortSignal.any([controller.signal, timeout]),
+              });
+              const data = await response.json() as WalletNftResponse;
+              if (!response.ok && !data.error) throw new Error(`Holdings service returned ${response.status}.`);
+              return data;
+            })() ]);
+            if (!active) return;
+            collectHoldings(result, chainId);
+            setWalletNfts([...allNfts]);
+            setExplorerFallbacks([...failedExplorers]);
+            setIndexedCoverage([...limitedSources]);
+          }));
+          if (!active) return;
+        }
 
         if (chainIds.includes(5042)) {
           try {
@@ -508,6 +532,7 @@ export default function ProfilePage() {
           <input type="search" value={nftQuery} onChange={event=>setNftQuery(event.target.value)} aria-label="Search your NFTs" placeholder="Search your NFTs"/>
         </label>}
       <div className="aura-profile-toolbar"><button type="button" onClick={()=>setProfileFilters(open=>!open)} aria-expanded={profileFilters} aria-controls="aura-profile-filters"><SlidersHorizontal size={16}/> Filters</button>
+        <button type="button" aria-pressed={selectedChain === 109} onClick={() => {setCollectionFilter("all");chooseNetwork("109");}}>Shibarium</button>
         <button type="button" aria-pressed={selectedChain === "all"} onClick={() => {setCollectionFilter("all");chooseNetwork("all");}}>All networks</button>
         {activeTab === "portfolio" && <div role="group" aria-label="Collection view">
           <button type="button" aria-pressed={!collectionView} onClick={() => setCollectionView(false)}>Items</button>
@@ -600,7 +625,8 @@ export default function ProfilePage() {
             <ul>{explorerFallbacks.map(fallback=><li key={fallback.chainId}><strong>{fallback.chainName}:</strong> {fallback.reason}</li>)}</ul>
           </div>
         )}
-        {loading ? (
+        {loading && walletNfts.length > 0 && <p role="status">Checking remaining wallet holdings…</p>}
+        {loading && walletNfts.length === 0 ? (
           <div className="royal-loading-grid">
             {[...Array(8)].map((_, i) => (
               <div key={i} className="royal-skeleton-card" />
@@ -631,7 +657,7 @@ export default function ProfilePage() {
                         <NftArtwork key={nft.videoUrl ?? nft.imageUrl ?? "no-media"} imageUrl={nft.imageUrl} videoUrl={nft.videoUrl} name={nft.name || `Token #${nft.tokenId}`} />
                         <div className="royal-nft-details">
                           <small>{getMarketplaceChain(nftChainId).name} · {nft.collection || `${nft.contractAddress.slice(0, 8)}…`}</small>
-                          <h3>{nft.name || `Token #${nft.tokenId}`}</h3>
+                          <ProfileNftTitle chainId={nftChainId} contract={nft.contractAddress} tokenId={nft.tokenId} name={nft.name} collection={nft.collection} />
                           <div className="royal-nft-status">
                             {activeListing ? (
                               <span className="listed">Listed · {formatEther(BigInt(activeListing.price))} {getMarketplaceChain(nftChainId).currency}<UsdEstimate wei={activeListing.price} currency={getMarketplaceChain(nftChainId).currency}/></span>
@@ -661,6 +687,7 @@ export default function ProfilePage() {
                 {matchingListings.length > 0 ? (
                   matchingListings.map((listing) => {
                     const chain = getMarketplaceChain(listing.chainId);
+                    const held = walletNfts.find(nft => nft.chainId === listing.chainId && nft.contractAddress.toLowerCase() === listing.nftAddress.toLowerCase() && nft.tokenId === listing.tokenId);
                     return (
                       <div key={listing.id} className="royal-listing-card">
                         <div className="royal-listing-price">
@@ -669,7 +696,7 @@ export default function ProfilePage() {
                         </div>
                         <div className="royal-listing-details">
                           <small>{chain.name}</small>
-                          <h3>#{listing.tokenId}</h3><Link href={`/nft/${listing.chainId}/${listing.nftAddress}/${listing.tokenId}?from=profile`}>Manage listing</Link>
+                          <ProfileNftTitle chainId={listing.chainId} contract={listing.nftAddress} tokenId={listing.tokenId} name={held?.name} collection={held?.collection} /><Link href={`/nft/${listing.chainId}/${listing.nftAddress}/${listing.tokenId}?from=profile`}>Manage listing</Link>
                           <p>{listing.nftAddress.slice(0, 8)}…</p>
                         </div>
                       </div>
@@ -823,7 +850,7 @@ export default function ProfilePage() {
       {preview && <dialog aria-labelledby="aura-profile-preview-title" className="market-art-preview aura-profile-preview" ref={node => {if (node && !node.open) node.showModal();}} onClose={() => setPreview(null)}>
         <form method="dialog"><button className="market-preview-close" aria-label="Close preview">×</button></form>
         <NftArtwork imageUrl={preview.imageUrl} videoUrl={preview.videoUrl} name={preview.name ?? "NFT artwork"}/>
-        <h2 id="aura-profile-preview-title">{preview.name ?? `Token #${preview.tokenId}`}</h2>
+        <ProfileNftTitle chainId={preview.chainId ?? 109} contract={preview.contractAddress} tokenId={preview.tokenId} name={preview.name} collection={preview.collection} preview />
         <p>{preview.collection} · {getMarketplaceChain(preview.chainId ?? 109).name}</p>
         <p>Token #{preview.tokenId}{preview.quantity && ` · ${preview.quantity} editions owned`}</p>
         {preview.traits?.length > 0 && <dl>{preview.traits.map((trait, index) => <div key={index}><dt>{trait.type}</dt><dd>{trait.value}</dd></div>)}</dl>}
