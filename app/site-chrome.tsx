@@ -7,6 +7,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAccount } from "wagmi";
 import { useEffect, useState, useMemo, useRef } from "react";
+import { ThemeToggle } from "./theme";
 import { ChainLogo } from "./chain-logo";
 import { marketplaceChains, type MarketplaceChainId } from "@/lib/marketplace-chains";
 import { addNotification } from "@/lib/notifications";
@@ -179,6 +180,7 @@ export function GlobalHeader() {
         {[["/","Discover"],["/market","Market"],["/gallery","Gallery"],["/favorites","Saved"]].map(([href,label])=><Link key={href} href={href} aria-current={pathname===href?"page":undefined}>{label}</Link>)}
       </nav>
       <div className="court-topbar-actions">
+        <ThemeToggle />
         <Link href="/search" className="court-topbar-icon" aria-label="Search"><Search size={18}/></Link>
         <Link href="/favorites" className="court-topbar-icon" aria-label="Favorites"><Heart size={18}/></Link>
         <div className="court-notification-wrap">
@@ -233,7 +235,7 @@ export function GlobalHeader() {
       {Object.values(marketplaceChains).map(chain=><div key={chain.id} className={`chain-strip-${chain.id}`} title={`${chain.name} · ${chain.marketplaceStatus==="live"?"Live":"Coming soon"}`} aria-label={`${chain.name}: ${chain.marketplaceStatus==="live"?"Live":"Coming soon"}`}><ChainLogo chainId={chain.id}/></div>)}
     </div>
     <div id="mobile-marketplace-menu" className={`court-mobile-menu ${mobileMenuOpen?"open":""}`} aria-hidden={!mobileMenuOpen}>
-      <nav aria-label="Mobile marketplace navigation"><Link href="/search" onClick={()=>setMobileMenuOpen(false)}><Search size={18}/><span>Search</span></Link>{navigation.filter(item=>!item.admin||isAdmin).map(({href,label,icon:Icon,...item})=>item.external?<a key={href} href={href} target="_blank" rel="noreferrer" onClick={()=>setMobileMenuOpen(false)}><Icon size={18}/><span>{label}</span><ExternalLink size={13}/></a>:<Link key={href} href={href} className={pathname===href?"active":""} aria-current={pathname===href?"page":undefined} onClick={()=>setMobileMenuOpen(false)}><Icon size={18}/><span>{label}</span></Link>)}</nav>
+      <nav aria-label="Mobile marketplace navigation"><ThemeToggle mobile /><Link href="/search" onClick={()=>setMobileMenuOpen(false)}><Search size={18}/><span>Search</span></Link>{navigation.filter(item=>!item.admin||isAdmin).map(({href,label,icon:Icon,...item})=>item.external?<a key={href} href={href} target="_blank" rel="noreferrer" onClick={()=>setMobileMenuOpen(false)}><Icon size={18}/><span>{label}</span><ExternalLink size={13}/></a>:<Link key={href} href={href} className={pathname===href?"active":""} aria-current={pathname===href?"page":undefined} onClick={()=>setMobileMenuOpen(false)}><Icon size={18}/><span>{label}</span></Link>)}</nav>
       <div><Link href="/protocol" onClick={()=>setMobileMenuOpen(false)}>How it works</Link><Link href="/help-centre" onClick={()=>setMobileMenuOpen(false)}>Help centre</Link><Link href="/about" onClick={()=>setMobileMenuOpen(false)}>About marketplace</Link></div>
     </div>
   </>;

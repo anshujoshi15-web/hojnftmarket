@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import "./globals.css";
 import "./responsive.css";
 import "./aura-brand.css";
+import "./aura-theme.css";
 import { Web3Provider } from "./web3-provider";
 import { GlobalFooter, GlobalHeader } from "./site-chrome";
 
@@ -26,14 +27,14 @@ export const viewport: Viewport = {
   maximumScale: 5,
   viewportFit: "cover",
   themeColor: "#0A0A0A",
-  colorScheme: "dark",
+  colorScheme: "dark light",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" data-scroll-behavior="smooth">
+    <html lang="en" data-theme="dark" data-scroll-behavior="smooth" suppressHydrationWarning>
       <head>
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <script dangerouslySetInnerHTML={{ __html: `try { if (localStorage.getItem("aura-theme") === "light") { document.documentElement.dataset.theme = "light"; document.querySelector('meta[name="theme-color"]')?.setAttribute("content", "#faf6ee"); } } catch {}` }} />
         {/* Google Fonts for Royal Typography */}
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />

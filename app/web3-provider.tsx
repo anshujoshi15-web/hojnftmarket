@@ -1,11 +1,11 @@
 "use client";
 
 import "@rainbow-me/rainbowkit/styles.css";
-import { getDefaultConfig, midnightTheme, RainbowKitProvider } from "@rainbow-me/rainbowkit";
+import { getDefaultConfig, lightTheme, midnightTheme, RainbowKitProvider } from "@rainbow-me/rainbowkit";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
-import { createConfig, fallback, http, WagmiProvider } from "wagmi";
-import { injected } from "wagmi/connectors";
+import { fallback, http, WagmiProvider } from "wagmi";
+import { useAuraTheme } from "./theme";
 import { defineChain } from "viem";
 import { apeChain, base, cronos, mainnet, polygon, zora } from "viem/chains";
 
@@ -35,7 +35,7 @@ export const arc = defineChain({
 
 // Reown / WalletConnect project ID. Deployments may override this public ID with
 // NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID without changing the application code.
-const walletConnectProjectId = process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID ?? "798a4c4e5870335d10cd2621358e0f77";
+const walletConnectProjectId = process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID?.trim() || "759ee2e1089dc44422eeb690e541d43e";
 export const supportedChains = [shibarium, mainnet, polygon, base, cronos, robinhood, zora, apeChain, arc] as const;
 const transport = {
   [shibarium.id]: http(shibarium.rpcUrls.default.http[0]),
@@ -56,23 +56,22 @@ const transport = {
   [arc.id]: http(arc.rpcUrls.default.http[0]),
 };
 
-const config = walletConnectProjectId
-  ? getDefaultConfig({
-      appName: "Aura by Joshi",
-      appDescription: "Aura by Joshi, a multichain NFT marketplace",
-      projectId: walletConnectProjectId,
-      chains: supportedChains,
-      transports: transport,
-      ssr: true,
-    })
-  : createConfig({
-      chains: supportedChains,
-      connectors: [injected()],
-      transports: transport,
-      ssr: true,
-    });
+const config = getDefaultConfig({
+  appName: "Aura by Joshi",
+  appDescription: "Aura by Joshi, a multichain NFT marketplace",
+  projectId: walletConnectProjectId,
+  chains: supportedChains,
+  transports: transport,
+  ssr: true,
+});
+
+const walletThemes = {
+  dark: midnightTheme({ accentColor: "#c88632", accentColorForeground: "#11110f", borderRadius: "none", overlayBlur: "small" }),
+  light: lightTheme({ accentColor: "#ead9ad", accentColorForeground: "#38294a", borderRadius: "medium", overlayBlur: "small" }),
+};
 
 export function Web3Provider({ children }: { children: ReactNode }) {
+  const theme = useAuraTheme();
   const [queryClient] = useState(() => new QueryClient());
   return (
     <WagmiProvider config={config}>
@@ -80,7 +79,7 @@ export function Web3Provider({ children }: { children: ReactNode }) {
         <RainbowKitProvider
           initialChain={shibarium}
           modalSize="compact"
-          theme={midnightTheme({ accentColor: "#c88632", accentColorForeground: "#11110f", borderRadius: "none", overlayBlur: "small" })}
+          theme={walletThemes[theme]}
         >
           {children}
         </RainbowKitProvider>

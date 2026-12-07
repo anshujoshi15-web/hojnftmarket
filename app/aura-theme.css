@@ -1,0 +1,148 @@
+:root { color-scheme: dark; }
+
+.aura-theme-toggle { cursor: pointer; }
+
+.court-mobile-menu .aura-theme-toggle-mobile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 58px;
+  padding: 0 8px;
+  border: 0;
+  border-bottom: 1px solid var(--aura-border);
+  background: transparent;
+  color: var(--aura-gold);
+  font: 600 12px/1.4 var(--font-sans);
+  text-align: left;
+}
+
+@media (max-width: 980px) {
+  .court-topbar-actions .aura-theme-toggle-desktop { display: none; }
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --aura-black: #faf6ee;
+  --aura-panel: #fffdf8;
+  --aura-control: #f0e8f7;
+  --aura-gold: #73531f;
+  --aura-border: #c8b4a4;
+  --aura-text: #30243e;
+  --aura-muted: #62546d;
+  --aura-pastel-gold: #ead9ad;
+  --aura-blush: #faedf0;
+  --royal-mid-gray: var(--aura-control);
+  --royal-light-gray: var(--aura-muted);
+  --royal-white: var(--aura-text);
+  --royal-off-white: var(--aura-text);
+  --royal-bright-gold: var(--aura-gold);
+  --royal-muted-gold: var(--aura-gold);
+  --royal-glow: rgba(115, 83, 31, .14);
+  --royal-shadow: rgba(48, 36, 62, .13);
+  --royal-gold-gradient: linear-gradient(135deg, #f8ebce, #ead9ad);
+  --ink: var(--aura-text);
+  --paper: var(--aura-black);
+  --minimal-panel: var(--aura-panel);
+  --minimal-muted: var(--aura-muted);
+  --minimal-line: var(--aura-border);
+}
+
+[data-theme="light"] body,
+[data-theme="light"] body :is(main, .aura-page-frame, .court-topbar, .court-sidebar,
+  .court-footer, .court-mobile-menu, .supported-chain-strip, .local-preview-header) {
+  background: var(--aura-black);
+  color: var(--aura-text);
+  border-color: var(--aura-border);
+}
+
+[data-theme="light"] body :is(.royal-homepage .royal-section-alt, .discover-intro,
+  .royal-portal-market .royal-portal-hero, .info-hero, .directory-hero, .drops-hero,
+  .network-hero, .royal-page-hero, .aura-profile-cover, .royal-collection-header) {
+  background: linear-gradient(135deg, var(--aura-black), var(--aura-control) 70%, var(--aura-blush));
+  color: var(--aura-text);
+}
+
+[data-theme="light"] body :is(.court-notifications, .court-notifications-panel,
+  .court-cart-menu, .court-network-menu, .court-notification-dropdown,
+  .cart-drawer, .market-art-preview, .profile-listing-dialog, .nft-detail,
+  .nft-share-menu, .aura-exhibition-dialog, .royal-nft-lightbox,
+  .spotlight-welcome-card, .spotlight-viewer, .spotlight-details,
+  .royal-content, .royal-empty-state, .market-no-results, .royal-stat-card,
+  .royal-activity-row, .royal-listing-card, .royal-collection-item, .chain-listing,
+  .royal-nft-card, .aura-profile-page .royal-profile-nft-choice, .aura-profile-collection,
+  .royal-portal-market .market-listing, .royal-portal-market .market-filter-panel,
+  .market-toolbar, .royal-collection-toolbar, .royal-collection-sidebar,
+  .royal-collection-page .royal-collection-stats-bar .royal-stat-item,
+  .royal-collection-page .royal-nft-grid.list .nft-card-with-action,
+  .royal-collection-page .royal-sweep-floor,
+  .royal-nft-page.aura-item-page .royal-nft-details,
+  .royal-nft-page .royal-nft-nav, .royal-nft-page .royal-nft-split,
+  .royal-nft-panel, .royal-nft-accordion, .hoj-cart-empty, .hoj-cart-group,
+  .hoj-proceeds-card, .hoj-proceeds-connect, .directory-card, .discover-recent-card,
+  .aura-guide-card, .aura-learn-grid article, .aura-feature-panel,
+  .royal-trait-card, .hoj-listed-collection, .portal-card, .royal-portfolio-card) {
+  background: var(--aura-panel);
+  color: var(--aura-text);
+  border-color: var(--aura-border);
+  box-shadow: none;
+}
+
+[data-theme="light"] body :is(.court-topbar-icon, .court-network-button, .court-mobile-menu-button,
+  .hoj-primary-nav a, .court-sidebar a, .court-footer a, .court-footer p,
+  .court-mobile-menu > nav > a, .court-mobile-menu > div > a,
+  .discover-recent-caption strong, .royal-nft-header strong, .royal-stat-value,
+  .royal-nft-price strong, .royal-collection-name-section h1,
+  .aura-profile-identity h1, .aura-profile-page .royal-profile-stats strong,
+  .aura-profile-page .royal-profile-tabs button) {
+  color: var(--aura-text);
+}
+
+[data-theme="light"] body :is(.court-sidebar a:hover, .court-sidebar a.active,
+  .court-mobile-menu > nav > a.active, .discover-chain-pills button[aria-pressed="true"],
+  .royal-view-toggle button.active, .market-view-toggle button.active,
+  .royal-profile-tabs button.active, .royal-collection-tabs button.active,
+  .hoj-primary-nav a[aria-current="page"]) {
+  background: var(--aura-control);
+  color: var(--aura-gold);
+}
+
+[data-theme="light"] body :is(.royal-collection-tabs, .aura-profile-page .royal-profile-tabs,
+  .royal-activity-filters, .discover-recent-controls button, .nft-inline-search,
+  .royal-search-bar, .royal-sort-select, .royal-insights-button,
+  .market-network-picker select, .royal-sweep-input-group input,
+  .royal-collection-badges .royal-badge, .royal-collection-page .collection-expand-art,
+  .royal-view-toggle button, .discover-chain-pills button, .royal-secondary-button,
+  .aura-profile-page .royal-filter-group select, .aura-profile-page .profile-nft-search,
+  .aura-profile-card-actions :is(button,a), .aura-profile-chips button,
+  .aura-watch-alert :is(input,button), .aura-exhibition-controls :is(button,select)) {
+  color: var(--aura-text);
+  background: var(--aura-control);
+  border-color: var(--aura-border);
+}
+
+[data-theme="light"] body :is(main, .court-topbar, dialog) :is(input, select, textarea) {
+  color-scheme: light;
+  color: var(--aura-text);
+}
+
+[data-theme="light"] body :is(input, textarea)::placeholder { color: var(--aura-muted); opacity: 1; }
+[data-theme="light"] body :is(.market-card-price, .royal-nft-price > span, .discover-recent-caption span,
+  .discover-shelf-note, .market-no-results p, .royal-empty-state p, .royal-stat-label,
+  .royal-collection-badges .royal-badge, .aura-profile-page .royal-nft-details small,
+  .hoj-proceeds-page p, .hoj-cart-page p, .info-content p, .spotlight-heading p) {
+  color: var(--aura-muted);
+}
+
+[data-theme="light"] body :is(.court-topbar .wallet-button, .nft-card-buy-now,
+  .royal-primary-button, .hoj-cart-checkout, .hoj-cart-empty a, .profile-listing-primary,
+  .hoj-proceeds-actions > button:first-child, .hoj-proceeds-connect button) {
+  background: var(--aura-pastel-gold);
+  border-color: var(--aura-border);
+  color: var(--aura-text);
+}
+
+[data-theme="light"] body :is(.royal-nft-image, .market-listing-art, .chain-listing-art,
+  .discover-recent-art, .royal-nft-page .royal-nft-split .royal-nft-media,
+  .royal-nft-page.aura-item-page .royal-nft-split .royal-nft-art) {
+  background-color: var(--aura-control);
+}
