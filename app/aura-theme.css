@@ -22,15 +22,15 @@
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --aura-black: #faf6ee;
-  --aura-panel: #fffdf8;
-  --aura-control: #f0e8f7;
+  --aura-black: #ffffff;
+  --aura-panel: #ffffff;
+  --aura-control: #fff8e8;
   --aura-gold: #73531f;
-  --aura-border: #c8b4a4;
-  --aura-text: #30243e;
-  --aura-muted: #62546d;
-  --aura-pastel-gold: #ead9ad;
-  --aura-blush: #faedf0;
+  --aura-border: #c9ad71;
+  --aura-text: #000000;
+  --aura-muted: var(--aura-text);
+  --aura-pastel-gold: #ecd19a;
+  --aura-blush: #faf0d9;
   --royal-mid-gray: var(--aura-control);
   --royal-light-gray: var(--aura-muted);
   --royal-white: var(--aura-text);
@@ -38,8 +38,8 @@
   --royal-bright-gold: var(--aura-gold);
   --royal-muted-gold: var(--aura-gold);
   --royal-glow: rgba(115, 83, 31, .14);
-  --royal-shadow: rgba(48, 36, 62, .13);
-  --royal-gold-gradient: linear-gradient(135deg, #f8ebce, #ead9ad);
+  --royal-shadow: rgba(0, 0, 0, .13);
+  --royal-gold-gradient: linear-gradient(135deg, #f8ebce, #ecd19a);
   --ink: var(--aura-text);
   --paper: var(--aura-black);
   --minimal-panel: var(--aura-panel);
@@ -103,7 +103,7 @@
   .royal-profile-tabs button.active, .royal-collection-tabs button.active,
   .hoj-primary-nav a[aria-current="page"]) {
   background: var(--aura-control);
-  color: var(--aura-gold);
+  color: var(--aura-text);
 }
 
 [data-theme="light"] body :is(.royal-collection-tabs, .aura-profile-page .royal-profile-tabs,
@@ -159,7 +159,7 @@
 }
 
 [data-theme="light"] body .court-footer :is(.court-footer-links span, .court-footer-legal > span, a:hover) {
-  color: var(--aura-gold);
+  color: var(--aura-text);
 }
 
 [data-theme="light"] body .aura-item-page :is(.royal-nft-stage, .royal-nft-info-scroll, .royal-nft-info-scroll .royal-nft-tabs) {
@@ -189,7 +189,7 @@
 
 [data-theme="light"] body .aura-item-page :is(.royal-nft-tabs button.active, .royal-nft-tabs button:hover,
   .royal-nft-accordion summary > svg, .royal-price-history-list a:hover) {
-  color: var(--aura-gold);
+  color: var(--aura-text);
   border-color: var(--aura-gold);
 }
 
@@ -207,4 +207,11 @@
   background: var(--aura-pastel-gold);
   color: var(--aura-text);
   border-color: var(--aura-border);
+}
+
+/* Legacy components set their own text colors. Apply the light palette to UI copy
+   while leaving the artwork and lettering inside the 3D room to the scene. */
+[data-theme="light"] body :is(main, header, footer, .court-sidebar, .court-mobile-menu, [role="dialog"])
+  :is(h1, h2, h3, h4, h5, h6, p, a, button, label, input, select, textarea, summary, span, small, strong, li, dt, dd, th, td):not(.spotlight-room *) {
+  color: var(--aura-text) !important;
 }
