@@ -215,3 +215,28 @@
   :is(h1, h2, h3, h4, h5, h6, p, a, button, label, input, select, textarea, summary, span, small, strong, li, dt, dd, th, td):not(.spotlight-room *) {
   color: var(--aura-text) !important;
 }
+
+[data-theme="light"] body :is(.royal-homepage .royal-view-all,
+  .aura-item-page .royal-nft-actions .royal-secondary-action,
+  .aura-item-page .royal-nft-gallery-nav :is(.royal-nft-gallery-back, .royal-nft-gallery-next),
+  .aura-item-page .royal-nft-nav-actions .royal-nft-gallery-close,
+  .aura-item-page .royal-nft-nav-actions > button,
+  .aura-item-page .royal-nft-nav-actions .nft-share-wrap button) {
+  background: var(--aura-control);
+  border-color: var(--aura-border);
+}
+
+[data-theme="light"] body :is(.royal-homepage .royal-view-all,
+  .aura-item-page .royal-nft-actions .royal-secondary-action,
+  .aura-item-page .royal-nft-nav :is(a, button)):hover:not(:disabled),
+[data-theme="light"] body .aura-item-page .royal-nft-nav-actions > button.active {
+  background: var(--aura-pastel-gold);
+  border-color: var(--aura-gold);
+}
+
+[data-theme="light"] body .aura-item-page .royal-nft-gallery-nav button:disabled {
+  background: var(--aura-panel);
+  border-style: dashed;
+  opacity: 1;
+  cursor: not-allowed;
+}
