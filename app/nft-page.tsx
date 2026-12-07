@@ -9,7 +9,7 @@ import { checkNftPurchase } from "@/lib/check-nft-purchase";
 
 import { PurchaseSummary } from "@/app/components/purchase-summary";
 import { ConnectButton } from "@rainbow-me/rainbowkit";
-import { ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronDown, Copy, ExternalLink, Heart, ImageIcon, RefreshCw, Share2, ShieldCheck, ShoppingCart, Tag, Wallet, TrendingUp, Activity, Layers, History, Info, Plus, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronDown, Copy, ExternalLink, Heart, ImageIcon, RefreshCw, Share2, ShieldCheck, ShoppingCart, Tag, Wallet, TrendingUp, Activity, Layers, History, Info, X } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -591,11 +591,11 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
     </div>
 
     {/* List for Sale Modal */}
-    {showListModal&&<div className="royal-modal-overlay" onClick={()=>{if(!listPending)setShowListModal(false);}}>
-      <div className="royal-modal royal-listing-modal" onClick={e=>e.stopPropagation()}>
+    {showListModal&&<div className="royal-modal-overlay royal-listing-overlay" onClick={()=>{if(!listPending)setShowListModal(false);}}>
+      <div className="royal-modal royal-listing-modal" role="dialog" aria-modal="true" aria-labelledby="nft-listing-heading" onClick={e=>e.stopPropagation()}>
         <header>
-          <h2>{editingPrice?"Change listing price":"Create listing"}</h2>
-          <button onClick={()=>setShowListModal(false)} disabled={listPending} aria-label="Close listing dialog"><Plus size={20} className="rotate-45"/></button>
+          <h2 id="nft-listing-heading">{editingPrice?"Change listing price":"Create listing"}</h2>
+          <button onClick={()=>setShowListModal(false)} disabled={listPending} aria-label="Close listing dialog"><X size={18} aria-hidden="true"/></button>
         </header>
         <div className="royal-modal-content">
           {/* NFT Information */}
@@ -604,24 +604,14 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
               {nft?.imageUrl?<div className="royal-listing-nft-image" style={{backgroundImage:`url(${nft.imageUrl})`}}/>:<div className="royal-listing-nft-placeholder"><ImageIcon size={48}/></div>}
             </div>
             <div className="royal-listing-nft-details">
-              <h3>{nftDisplayName(nft?.name, nft?.collection, tokenId)}</h3>
-              <p>Token #{tokenId} · {chain.name}</p>
+              <h3>{nft?.name?.trim() || nft?.collection?.trim() || "NFT"}</h3>
+              <p><span title={`Token #${tokenId}`}>Token {displayTokenId}</span> · {chain.name}</p>
             </div>
           </div>
 
           {/* Pricing Options */}
           <div className="royal-listing-section">
             <h4>Pricing</h4>
-            {!editingPrice && wethAllowed === true && polygonTokenMarket && <div className="royal-pricing-option">
-              <label htmlFor="listing-payment-currency">Payment currency</label>
-              <select id="listing-payment-currency" className="royal-price-input" value={payment} disabled={listPending} onChange={event => {
-                setPayment(event.target.value === "weth" ? "weth" : "native");
-                setListPrice("");
-              }}>
-                <option value="native">POL</option>
-                <option value="weth">WETH</option>
-              </select>
-            </div>}
             {payment === "native" && <div className="royal-fee-info" role="status">
               <div className="royal-fee-row"><span>{completeFloor?"Current marketplace floor":"Observed listing low"}</span><strong>{collectionFloor?`${collectionFloor} ${chain.currency}`:completeFloor?"No active listings":"Unavailable"}</strong></div>
               {floorDifference!==null&&<div className={`royal-fee-row${floorDifference<0?" listing-below-floor-text":""}`}><span>Your price vs. floor</span><strong>{floorDifference===0?"At floor":`${Math.abs(floorDifference).toFixed(1)}% ${floorDifference>0?"above":"below"}`}</strong></div>}
@@ -629,9 +619,21 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
             {floorDifference!==null&&floorDifference<0&&<p className="listing-below-floor-alert" role="alert">Your price is below the {completeFloor?"current marketplace floor":"lowest listing currently observed"} of {collectionFloor} {chain.currency}. Review it before listing.</p>}
             {payment==="native"&&indexer&&!completeFloor&&collectionFloorWei!==null&&<p className="royal-listing-note">The indexer has not verified the full listing history on {chain.name}; this is the lowest listing currently observed.</p>}
             <div className="royal-pricing-options">
+              {!editingPrice && wethAllowed === true && polygonTokenMarket && <div className="royal-pricing-option">
+                <label htmlFor="listing-payment-currency">Payment currency</label>
+                <select id="listing-payment-currency" className="royal-price-input" value={payment} disabled={listPending} onChange={event => {
+                  setPayment(event.target.value === "weth" ? "weth" : "native");
+                  setListPrice("");
+                }}>
+                  <option value="native">POL</option>
+                  <option value="weth">WETH</option>
+                </select>
+              </div>}
+
               <div className="royal-pricing-option">
-                <label>Price ({listingCurrency})</label>
+                <label htmlFor="nft-listing-price">Price ({listingCurrency})</label>
                 <input
+                  id="nft-listing-price"
                   type="text"
                   inputMode="decimal"
                   placeholder="0.0"
@@ -665,11 +667,11 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
           {editingPrice&&(!marketVersion||marketVersion<4n)&&<p className="royal-listing-note">This marketplace changes prices in two transactions: cancel the current listing, then list at the new price. If the second step is rejected, the NFT remains unlisted.</p>}
 
           <TransactionStatus transaction={transaction}/>
-          <div className="royal-modal-actions">
-            <button onClick={()=>setShowListModal(false)} disabled={listPending}>Cancel</button>
-            <button className="royal-primary" onClick={listForSale} disabled={!validListPrice||listPending}>{listPending?"Confirming…":"Approve & list"}</button>
-          </div>
         </div>
+        <footer className="royal-modal-actions">
+          <button onClick={()=>setShowListModal(false)} disabled={listPending}>Cancel</button>
+          <button className="royal-primary" onClick={listForSale} disabled={!validListPrice||listPending}>{listPending?"Confirming…":"Approve & list"}</button>
+        </footer>
       </div>
     </div>}
 

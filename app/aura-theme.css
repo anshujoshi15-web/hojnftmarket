@@ -49,7 +49,7 @@
 
 [data-theme="light"] body,
 [data-theme="light"] body :is(main, .aura-page-frame, .court-topbar, .court-sidebar,
-  .court-footer, .court-mobile-menu, .supported-chain-strip, .local-preview-header) {
+  .court-mobile-menu, .supported-chain-strip, .local-preview-header) {
   background: var(--aura-black);
   color: var(--aura-text);
   border-color: var(--aura-border);
@@ -142,7 +142,69 @@
 }
 
 [data-theme="light"] body :is(.royal-nft-image, .market-listing-art, .chain-listing-art,
-  .discover-recent-art, .royal-nft-page .royal-nft-split .royal-nft-media,
+  .discover-recent-art,
   .royal-nft-page.aura-item-page .royal-nft-split .royal-nft-art) {
   background-color: var(--aura-control);
+}
+
+[data-theme="light"] body .court-footer {
+  background: var(--aura-panel);
+  color: var(--aura-text);
+  border-color: var(--aura-border);
+}
+
+[data-theme="light"] body .court-footer > div {
+  background: transparent;
+  border-color: var(--aura-border);
+}
+
+[data-theme="light"] body .court-footer :is(.court-footer-links span, .court-footer-legal > span, a:hover) {
+  color: var(--aura-gold);
+}
+
+[data-theme="light"] body .aura-item-page :is(.royal-nft-stage, .royal-nft-info-scroll, .royal-nft-info-scroll .royal-nft-tabs) {
+  background: var(--aura-black);
+}
+
+[data-theme="light"] body .aura-item-page .royal-nft-stage .royal-nft-split .royal-nft-media {
+  background: var(--aura-panel);
+}
+
+[data-theme="light"] body .aura-item-page :is(.royal-nft-market-info, .royal-nft-action-section, .royal-price-history-chart,
+  .royal-nft-thumb, .royal-listing-nft-info, .royal-fee-info, .royal-listing-modal input, .royal-listing-modal select,
+  .edition-trading input) {
+  background: var(--aura-control);
+  border-color: var(--aura-border);
+}
+
+[data-theme="light"] body .aura-item-page :is(.royal-listing-modal, .royal-listing-modal header, .royal-listing-modal .royal-modal-actions) {
+  background: var(--aura-panel);
+  border-color: var(--aura-border);
+}
+
+[data-theme="light"] body .aura-item-page :is(.royal-nft-accordion-body p, .royal-nft-accordion summary > svg:last-child,
+  .royal-price-history-range, .royal-price-history-list small, .usd-estimate) {
+  color: var(--aura-muted);
+}
+
+[data-theme="light"] body .aura-item-page :is(.royal-nft-tabs button.active, .royal-nft-tabs button:hover,
+  .royal-nft-accordion summary > svg, .royal-price-history-list a:hover) {
+  color: var(--aura-gold);
+  border-color: var(--aura-gold);
+}
+
+[data-theme="light"] body .aura-item-page :is(.royal-price-history-list a, .edition-list-form label,
+  .royal-listing-modal header button) {
+  color: var(--aura-text);
+}
+
+[data-theme="light"] body .aura-item-page :is(.edition-available, .edition-offer, .royal-price-history-list a) {
+  border-color: var(--aura-border);
+}
+
+[data-theme="light"] body .aura-item-page :is(.royal-nft-actions > button:first-child,
+  .edition-trading .edition-offer button, .royal-modal-actions button.royal-primary) {
+  background: var(--aura-pastel-gold);
+  color: var(--aura-text);
+  border-color: var(--aura-border);
 }
