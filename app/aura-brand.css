@@ -1979,3 +1979,111 @@ main :is(.royal-collection-tabs,.royal-profile-tabs,.discover-chain-pills) {
 .nft-airdrop button { margin: 8px 8px 0 0; cursor: pointer; }
 .nft-airdrop button:disabled { opacity: .6; cursor: not-allowed; }
 .nft-airdrop li { overflow-wrap: anywhere; }
+
+.aura-profile-identity { flex: 1 1 auto; min-width: 0; }
+.aura-profile-identity h1 { overflow-wrap: anywhere; }
+.aura-profile-avatar {
+  overflow: hidden;
+  border-color: var(--aura-black);
+  background: var(--aura-control);
+  color: var(--aura-gold);
+  font: 600 clamp(20px, 4vw, 36px)/1 var(--font-mono);
+}
+.aura-profile-avatar .aura-profile-ens-avatar { width: 100%; height: 100%; object-fit: cover; }
+.aura-profile-wallet { display: flex; align-items: center; gap: 8px; color: var(--aura-text); }
+.aura-profile-wallet code { min-width: 0; overflow-wrap: anywhere; user-select: all; }
+.aura-profile-wallet > svg { flex: none; }
+.aura-profile-wallet .aura-profile-address {
+  flex: none;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--aura-border);
+  border-radius: 8px;
+  background: var(--aura-control);
+  color: var(--aura-text);
+  cursor: pointer;
+}
+
+.aura-profile-page .aura-profile-cover {
+  height: clamp(72px, 11vw, 136px);
+  margin: 0;
+  border: 1px solid var(--aura-border);
+  border-radius: 14px 14px 0 0;
+}
+.aura-profile-page .royal-profile-header {
+  align-items: stretch;
+  gap: 16px;
+  padding: 14px clamp(12px, 3vw, 24px);
+  border: 1px solid var(--aura-border);
+  border-top: 0;
+  border-radius: 0 0 14px 14px;
+  background: var(--aura-panel);
+}
+.aura-profile-page .royal-profile-info { flex: 1 1 0; gap: 12px; }
+.aura-profile-page .aura-profile-identity { padding: 0; }
+.aura-profile-page .royal-profile-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  align-items: center;
+  padding: 0;
+}
+.aura-profile-page .royal-profile-stats > div {
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--aura-control);
+  text-align: center;
+}
+.aura-profile-page .royal-profile-stats :is(strong, span) { color: var(--aura-text); }
+.aura-profile-page .aura-profile-seller { margin-block: 12px; }
+.aura-profile-page .aura-profile-seller > summary,
+.aura-profile-missing > summary { cursor: pointer; font-weight: 600; }
+.aura-profile-seller .aura-profile-proceeds { margin-block: 12px 0; }
+.aura-profile-page .royal-profile-tabs { gap: 6px; flex-wrap: wrap; padding: 4px 0; }
+.aura-profile-page .royal-profile-tabs button {
+  min-height: 44px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  color: var(--aura-text);
+}
+.aura-profile-page .royal-profile-tabs button.active { background: var(--aura-control); border-color: var(--aura-gold); }
+.aura-profile-search-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+  margin-block: 12px;
+}
+.aura-profile-network { display: grid; gap: 4px; font-size: 12px; }
+.aura-profile-network select {
+  width: 100%;
+  min-height: 44px;
+  padding-inline: 10px;
+  border: 1px solid var(--aura-border);
+  border-radius: 8px;
+  background: var(--aura-control);
+  color: var(--aura-text);
+}
+.aura-profile-search-row .aura-profile-primary-search { flex: 1 1 220px; margin: 0; }
+.aura-profile-toolbar { gap: 8px; padding: 0 0 12px; }
+.aura-profile-toolbar button { background: var(--aura-control); color: var(--aura-text); border-color: var(--aura-border); }
+.aura-profile-missing { margin-bottom: 12px; }
+.aura-profile-missing > summary { padding-block: 10px; }
+.aura-profile-missing form { flex-wrap: wrap; }
+.aura-profile-missing input { flex: 1 1 150px; }
+
+@media (max-width: 750px) {
+  .aura-profile-page .hoj-profile-withdraw-link { margin-left: auto; }
+  .aura-profile-page .royal-profile-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .aura-profile-page .royal-profile-tabs button { min-width: 0; padding-inline: 4px; }
+  .aura-profile-network select { font-size: 16px; }
+}
+
+@media (max-width: 420px) {
+  .aura-profile-wallet > svg { display: none; }
+  .aura-profile-wallet code { font-size: 11px; }
+  .aura-profile-page .aura-profile-avatar { width: 58px; height: 58px; margin-top: 0; }
+  .aura-profile-network { width: 100%; }
+}

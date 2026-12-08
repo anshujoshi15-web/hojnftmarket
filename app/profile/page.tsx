@@ -6,7 +6,7 @@ import { useCardMetadata } from "../components/nft-card-metadata";
 
 import { WalletOffers } from "../components/offers-panel";
 
-import { Sparkles, Wallet, TrendingUp, Activity, Gift, ExternalLink, ImageIcon, ArrowUpRight, Mail, Bell, Search, Copy, Grid2X2, LayoutGrid, SlidersHorizontal } from "lucide-react";
+import { Sparkles, Wallet, TrendingUp, Activity, Gift, ExternalLink, ImageIcon, ArrowUpRight, Mail, Bell, Search, Grid2X2, LayoutGrid, SlidersHorizontal } from "lucide-react";
 import { useAccount, useChainId, useReadContract } from "wagmi";
 import { ConnectButton } from "@rainbow-me/rainbowkit";
 import { useState, useEffect, useRef } from "react";
@@ -19,6 +19,7 @@ import { ProfileListingFlow } from "../components/profile-listing-flow";
 import { ProfileEditionListingFlow } from "../components/profile-edition-listing-flow";
 import { UsdEstimate } from "../components/usd-estimate";
 import { matchesNftQuery } from "@/lib/nft-search";
+import { ProfileWalletIdentity } from "../components/profile-wallet-identity";
 import { NftCardVideo } from "../components/nft-card-video";
 
 type WalletNft = {
@@ -151,6 +152,10 @@ function ProfileNftTitle({ chainId, contract, tokenId, name, collection, preview
 
 export default function ProfilePage() {
   const { address } = useAccount();
+  return <WalletProfile key={address?.toLowerCase() ?? "disconnected"} address={address}/>;
+}
+
+function WalletProfile({ address }: { address: Address | undefined }) {
   const walletChainId = useChainId();
   const [activeTab, setActiveTab] = useState<"portfolio" | "listings" | "offers" | "created" | "activity" | "notifications">("portfolio");
   const [statusFilter, setStatusFilter] = useState<"all" | "listed" | "not-listed">("all");
@@ -178,7 +183,6 @@ export default function ProfilePage() {
   }, [address]);
   const [density,setDensity]=useState<"compact"|"comfortable">("compact");
   const [profileFilters,setProfileFilters]=useState(false);
-  const [copyStatus,setCopyStatus]=useState("");
   const [collectionFilter,setCollectionFilter]=useState("all");
   const [missingContract,setMissingContract]=useState("");
   const [missingTokenId,setMissingTokenId]=useState("");
@@ -572,13 +576,10 @@ export default function ProfilePage() {
   }
 
   return (
-    <main className={`royal-page aura-profile-page profile-density-${density}`}><div className="aura-profile-cover" aria-hidden="true"><span>AURA · YOUR WORLD OF ART</span></div>
+    <main className={`royal-page aura-profile-page profile-density-${density}`}><div className="aura-profile-cover" aria-hidden="true"/>
       <section className="royal-profile-header">
         <div className="royal-profile-info">
-          <div className="aura-profile-avatar"><img src="/gallery/aura-mark.webp" alt="AURA collector avatar"/></div>
-          <div className="aura-profile-identity"><span className="aura-profile-eyebrow">YOUR PROFILE</span><h1>My collection</h1>
-          <button className="aura-profile-address" onClick={async()=>{try{await navigator.clipboard.writeText(address);setCopyStatus("Address copied");}catch{setCopyStatus("Could not copy. Your address: "+address);}}} aria-label="Copy wallet address"><Wallet size={14}/>{address.slice(0,6)}…{address.slice(-4)}<Copy size={13}/></button><span role="status" className="aura-copy-status">{copyStatus}</span>
-          <p>The art you collect. The stories you keep.</p></div>
+          <ProfileWalletIdentity address={address}/>
           <Link href="/wallet" className="hoj-profile-withdraw-link">Wallet & proceeds <ArrowUpRight size={15}/></Link>
         </div>
         <div className="royal-profile-stats">
@@ -597,104 +598,98 @@ export default function ProfilePage() {
         </div>
       </section>
 
-      <details className="aura-profile-proceeds" onToggle={event => setProceedsOpen(event.currentTarget.open)}>
-        <summary>Withdrawable balances</summary>
-        <ul>{proceedsOpen && Object.values(marketplaceChains).filter(chain => chain.marketplaceStatus === "live").map(chain => <ProfileBalance key={chain.id} chainId={chain.id} owner={address}/>)}</ul>
-        <Link href="/wallet">Open withdrawals <ArrowUpRight size={14}/></Link>
-      </details>
-      <details className="aura-feature-panel">
-        <summary>Seller dashboard</summary>
+      <details className="aura-feature-panel aura-profile-seller">
+        <summary>Seller tools</summary>
         <div className="aura-exhibition-controls">
           <button onClick={() => setActiveTab("listings")}>{listings.length} listings</button>
           <button onClick={() => setActiveTab("offers")}>Review offers</button>
-          <Link href="/wallet">Withdrawable balances →</Link>
         </div>
         <h3>Recent sales</h3>
         {activity.some(item => item.eventType === "sold" && item.seller?.toLowerCase() === address.toLowerCase()) ? <ul>{activity.filter(item => item.eventType === "sold" && item.seller?.toLowerCase() === address.toLowerCase()).slice(0, 5).map(item =>
           <li key={item.id}><a href={transactionUrl(item.chainId, item.transactionHash)} target="_blank" rel="noreferrer">NFT #{item.tokenId} · {getMarketplaceChain(item.chainId).name} · {item.price ? formatEther(BigInt(item.price)) + " " + getMarketplaceChain(item.chainId).currency : "View sale"} ↗</a></li>
         )}</ul> : <p>No indexed sales for your selected networks.</p>}
+        <details className="aura-profile-proceeds" onToggle={event => setProceedsOpen(event.currentTarget.open)}>
+          <summary>Withdrawable balances</summary>
+          <ul>{proceedsOpen && Object.values(marketplaceChains).filter(chain => chain.marketplaceStatus === "live").map(chain => <ProfileBalance key={chain.id} chainId={chain.id} owner={address}/>)}</ul>
+          <Link href="/wallet">Open withdrawals <ArrowUpRight size={14}/></Link>
+        </details>
       </details>
-      <section className="royal-profile-tabs">
+      <nav className="royal-profile-tabs" aria-label="Profile sections">
         <button 
-          className={activeTab === "portfolio" ? "active" : ""} 
+          className={activeTab === "portfolio" ? "active" : ""} aria-current={activeTab === "portfolio" ? "true" : undefined}
           onClick={() => setActiveTab("portfolio")}
         >
           Collected ({walletNfts.length})
         </button>
         <button 
-          className={activeTab === "listings" ? "active" : ""} 
+          className={activeTab === "listings" ? "active" : ""} aria-current={activeTab === "listings" ? "true" : undefined}
           onClick={() => setActiveTab("listings")}
         >
           Listings ({listings.length})
         </button>
         <button 
-          className={activeTab === "offers" ? "active" : ""} 
+          className={activeTab === "offers" ? "active" : ""} aria-current={activeTab === "offers" ? "true" : undefined}
           onClick={() => setActiveTab("offers")}
         >
           Offers {offerAttention?.owner === address && offerAttention.count > 0 && <span className="aura-profile-badge" aria-label="Incoming offers">{offerAttention.count}</span>}
         </button>
         <button 
-          className={activeTab === "created" ? "active" : ""} 
+          className={activeTab === "created" ? "active" : ""} aria-current={activeTab === "created" ? "true" : undefined}
           onClick={() => setActiveTab("created")}
         >
           Created
         </button>
         <button 
-          className={activeTab === "activity" ? "active" : ""} 
+          className={activeTab === "activity" ? "active" : ""} aria-current={activeTab === "activity" ? "true" : undefined}
           onClick={() => setActiveTab("activity")}
         >
           Activity
         </button>
         <button 
-          className={activeTab === "notifications" ? "active" : ""} 
+          className={activeTab === "notifications" ? "active" : ""} aria-current={activeTab === "notifications" ? "true" : undefined}
           onClick={() => setActiveTab("notifications")}
         >
           Notifications
         </button>
-      </section>
+      </nav>
 
+      <div className="aura-profile-search-row">
+        <label className="aura-profile-network">
+          <span>Network</span>
+          <select value={selectedChain} onChange={event => {setCollectionFilter("all");chooseNetwork(event.target.value);}}>
+            <option value="pick">Choose a network</option>
+            <option value="wallet">Wallet network</option>
+            <option value="all">All networks</option>
+            {Object.values(marketplaceChains).map(chain => <option key={chain.id} value={chain.id}>{chain.name}</option>)}
+          </select>
+        </label>
         {(activeTab==="portfolio"||activeTab==="listings")&&<label className="nft-inline-search profile-nft-search aura-profile-primary-search">
           <Search size={17} aria-hidden="true"/>
           <input type="search" value={nftQuery} onChange={event=>setNftQuery(event.target.value)} aria-label="Search your NFTs" placeholder="Search your NFTs"/>
         </label>}
-      <div className="aura-profile-toolbar"><button type="button" onClick={()=>setProfileFilters(open=>!open)} aria-expanded={profileFilters} aria-controls="aura-profile-filters"><SlidersHorizontal size={16}/> Filters</button>
-        <button type="button" aria-pressed={selectedChain === 109} onClick={() => {setCollectionFilter("all");chooseNetwork("109");}}>Shibarium</button>
-        {activeTab === "portfolio" && magazineCount > 0 && <button type="button" aria-pressed={collectionFilter === magazineFilter} onClick={() => {
+      </div>
+      {activeTab === "portfolio" && <div className="aura-profile-toolbar"><button type="button" onClick={()=>setProfileFilters(open=>!open)} aria-expanded={profileFilters} aria-controls="aura-profile-filters"><SlidersHorizontal size={16}/> Filters</button>
+        {magazineCount > 0 && <button type="button" aria-pressed={collectionFilter === magazineFilter} onClick={() => {
           clearCollectionFilters();
           setCollectionFilter(collectionFilter === magazineFilter ? "all" : magazineFilter);
           setCollectionView(false);
         }}>{shibMagazine.name} ({magazineCount})</button>}
-        <button type="button" aria-pressed={selectedChain === "all"} onClick={() => {setCollectionFilter("all");chooseNetwork("all");}}>All networks</button>
-        {activeTab === "portfolio" && <div role="group" aria-label="Collection view">
+        <div role="group" aria-label="Collection view">
           <button type="button" aria-pressed={!collectionView} onClick={() => setCollectionView(false)}>Items</button>
           <button type="button" aria-pressed={collectionView} onClick={() => setCollectionView(true)}>Collections</button>
-        </div>}
-        <span>{activeTab==="portfolio"?`${filteredNfts.length} items loaded`:activeTab==="listings"?`${matchingListings.length} listings`:"Your wallet activity"}</span>
-        {activeTab==="portfolio"&&<div className="aura-density-control" role="group" aria-label="Artwork size"><button aria-pressed={density==="comfortable"} aria-label="Larger cards" onClick={()=>setDensity("comfortable")}><Grid2X2 size={17}/></button><button aria-pressed={density==="compact"} aria-label="Compact cards" onClick={()=>setDensity("compact")}><LayoutGrid size={17}/></button></div>}
-      </div>
+        </div>
+        <span>{filteredNfts.length} items loaded</span>
+        <div className="aura-density-control" role="group" aria-label="Artwork size"><button aria-pressed={density==="comfortable"} aria-label="Larger cards" onClick={()=>setDensity("comfortable")}><Grid2X2 size={17}/></button><button aria-pressed={density==="compact"} aria-label="Compact cards" onClick={()=>setDensity("compact")}><LayoutGrid size={17}/></button></div>
+      </div>}
       {activeTab === "portfolio" && <div className="aura-profile-chips">
         {nftQuery && <button onClick={() => setNftQuery("")}>Search: {nftQuery} ×</button>}
         {statusFilter !== "all" && <button onClick={() => setStatusFilter("all")}>{statusFilter === "listed" ? "Listed" : "Not listed"} ×</button>}
         {collectionFilter !== "all" && <button onClick={() => setCollectionFilter("all")}>{profileCollections.find(collection => collection.key === collectionFilter)?.name ?? "Collection"} ×</button>}
       </div>}
-      <div className={`aura-profile-browser ${profileFilters?"filters-open":""}`}>
+      <div className={`aura-profile-browser ${activeTab === "portfolio" && profileFilters?"filters-open":""}`}>
       <section id="aura-profile-filters" className="royal-profile-filters" aria-label="Filter your collection">
         <div className="aura-profile-filter-heading"><h2>Filters</h2><button onClick={()=>{setNftQuery("");setStatusFilter("all");setCollectionFilter("all");}}>Clear</button></div>
-        <div className="royal-filter-group">
-          <span>Holdings network</span>
-          <select 
-            value={selectedChain} 
-            onChange={(e) => {setCollectionFilter("all");chooseNetwork(e.target.value);}}
-          >
-            <option value="pick">Pick one</option>
-            <option value="wallet">Wallet network</option>
-            <option value="all">All Networks</option>
-            {Object.entries(marketplaceChains).map(([id, chain]) => (
-              <option key={id} value={id}>{chain.name}{chain.marketplaceStatus==="live"?"":" · Trading soon"}</option>
-            ))}
-          </select>
-        </div>
-        {activeTab==="portfolio"&&<div className="royal-filter-group">
+        {activeTab==="portfolio"&&<label className="royal-filter-group">
           <span>Status</span>
           <select 
             value={statusFilter} 
@@ -704,7 +699,7 @@ export default function ProfilePage() {
             <option value="listed">Listed</option>
             <option value="not-listed">Not Listed</option>
           </select>
-        </div>}
+        </label>}
         {activeTab==="portfolio"&&<label className="royal-filter-group"><span>Collection</span><select value={collectionFilter} onChange={event=>setCollectionFilter(event.target.value)}><option value="all">All collections</option>{profileCollections.map(collection=><option key={collection.key} value={collection.key}>{collection.name} · {shortContract(collection.contract)}</option>)}</select></label>}
       </section>
 
@@ -712,7 +707,7 @@ export default function ProfilePage() {
         {(activeTab === "portfolio" || activeTab === "listings") && partialListingNetworks.length > 0 &&
           <p role="status">Some listing prices are still syncing on {partialListingNetworks.join(", ")}. <button type="button" onClick={() => refreshPrices.current()}>Refresh prices</button></p>}
 
-        {activeTab==="portfolio"&&address&&(holdingsNetwork===25||holdingsNetwork===109||holdingsNetwork===5042||holdingsNetwork==="all")&&<form className="nft-inline-search profile-nft-search" onSubmit={async event=>{
+        {activeTab==="portfolio"&&address&&(holdingsNetwork===25||holdingsNetwork===109||holdingsNetwork===5042||holdingsNetwork==="all")&&<details className="aura-profile-missing"><summary>Add a missing NFT</summary><form className="nft-inline-search profile-nft-search" onSubmit={async event=>{
           event.preventDefault();
           setMissingNftError("");
           setVerifyingMissingNft(true);
@@ -734,7 +729,6 @@ export default function ProfilePage() {
           } catch(error) {setMissingNftError(error instanceof Error?error.message:"Could not verify this NFT.");}
           finally {setVerifyingMissingNft(false);}
         }}>
-          <span>Add a missing NFT</span>
           {holdingsNetwork === "all" && <select aria-label="NFT network" value={manualChain} onChange={event => setMissingNetwork(event.target.value === "25" ? 25 : event.target.value === "109" ? 109 : 5042)}>
             <option value={25}>Cronos</option><option value={109}>Shibarium</option><option value={5042}>Arc</option>
           </select>}
@@ -742,7 +736,7 @@ export default function ProfilePage() {
           <input aria-label="NFT token ID" placeholder="Token ID" value={missingTokenId} onChange={event=>setMissingTokenId(event.target.value)} required/>
           <button type="submit" disabled={verifyingMissingNft}>{verifyingMissingNft?"Verifying…":"Add NFT"}</button>
           {missingNftError&&<span role="alert">{missingNftError}</span>}
-        </form>}
+        </form></details>}
         {activeTab==="portfolio"&&indexedCoverage.length>0&&<p className="royal-holdings-coverage-note">{indexedCoverage.join(", ")} automatic discovery may miss some NFTs. Use Add a missing NFT to verify one directly.</p>}
         {activeTab==="portfolio"&&explorerFallbacks.length > 0 && (
           <div className="royal-explorer-fallbacks" role="status">
