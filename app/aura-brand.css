@@ -1960,3 +1960,22 @@ main :is(.royal-collection-tabs,.royal-profile-tabs,.discover-chain-pills) {
 .royal-listing-modal > .royal-modal-actions button { width: auto; min-height: 44px; padding: 6px 12px; }
 .royal-listing-modal > .royal-modal-actions button:first-child { color: var(--aura-text); }
 .royal-listing-modal > .royal-modal-actions button:disabled { opacity: .6; cursor: not-allowed; }
+
+.royal-nft-page .nft-airdrop {
+  margin-block: 16px;
+  background: var(--aura-panel);
+  border-color: var(--aura-border);
+}
+.nft-airdrop label { display: grid; gap: 6px; }
+.nft-airdrop textarea, .nft-airdrop button {
+  padding: 8px 12px;
+  min-height: 44px;
+  border: 1px solid var(--aura-border);
+  border-radius: 8px;
+  color: var(--aura-text);
+  background: var(--aura-control);
+}
+.nft-airdrop textarea { width: 100%; resize: vertical; font-size: 16px; }
+.nft-airdrop button { margin: 8px 8px 0 0; cursor: pointer; }
+.nft-airdrop button:disabled { opacity: .6; cursor: not-allowed; }
+.nft-airdrop li { overflow-wrap: anywhere; }

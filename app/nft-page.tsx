@@ -1,6 +1,7 @@
 "use client";
 
 import { nftDisplayName } from "@/lib/nft-display-name";
+import { NftAirdrop } from "./components/nft-airdrop";
 import { NftReportLink } from "./components/nft-report-link";
 
 import { saveCartPrice } from "@/lib/cart-price";
@@ -312,8 +313,9 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
           address: marketplaceAddress, abi: marketplaceAbi, functionName: "allowedPaymentTokens", args: [polygonWeth],
         })) throw new Error("WETH listings are unavailable on this marketplace.");
         const state = await inspectListing(publicClient, marketplaceAddress, nftAddress, parsedTokenId, address);
-        if (state.needsApproval) await send({ address: nftAddress, abi: erc721Abi, functionName: "approve", args: [marketplaceAddress, parsedTokenId] }, "Approve this NFT");
-        await send({ address: marketplaceAddress, abi: marketplaceAbi, functionName: "listTokenItem", args: [nftAddress, parsedTokenId, polygonWeth, amount] });
+        if (state.needsApproval) await send({ address: nftAddress, abi: erc721Abi, functionName: "setApprovalForAll", args: [marketplaceAddress, true] }, "One-time collection approval");
+        await send({ address: marketplaceAddress, abi: marketplaceAbi, functionName: "listTokenItem", args: [nftAddress, parsedTokenId, polygonWeth, amount] }, "List NFT in WETH");
+        refreshTrading();
         return;
       }
       if(editingPrice&&listing){
@@ -424,6 +426,12 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
         </div>
 
         {isEdition&&<div className="royal-nft-edition-supply"><span>EDITIONS MINTED</span><strong>{editionSupply===undefined?"Unavailable":editionSupply.toLocaleString()}</strong></div>}
+
+        {valid&&address&&<NftAirdrop
+          key={`${marketChainId}:${nftAddress}:${tokenId}:${address}`}
+          chainId={marketChainId} collection={nftAddress} tokenId={parsedTokenId}
+          edition={isEdition===true} owner={isOwner} onTransferred={refreshTrading}
+        />}
 
         {!marketplaceLive?<div className="royal-nft-action-section"><div className="royal-not-listed"><span>MARKETPLACE STATUS</span><strong>Coming soon on {chain.name}</strong></div><p>You can view this NFT, but HOJ listing, buying, and offers are not yet available on this network.</p></div>:marketplaceAddress===zeroAddress?<div className="royal-nft-action-section" role="status">{marketConfig?.key===configKey?"Marketplace configuration could not be loaded. Refresh the page to retry.":"Loading marketplace configuration…"}</div>:indexer?.stale&&(isEdition||!directListing)?<div className="royal-nft-action-section"><p role="status">{indexer.syncError}</p><button type="button" onClick={refreshTrading}>Refresh live trading</button></div>:isEdition?<EditionTrading chainId={marketChainId} market={marketplaceAddress} nft={nftAddress} tokenId={parsedTokenId} listings={indexer?.listings.filter(item=>item.nftAddress.toLowerCase()===contract.toLowerCase()&&item.tokenId===tokenId)??[]} offers={indexer?.offers?.filter(item=>item.nftAddress.toLowerCase()===contract.toLowerCase()&&item.tokenId===tokenId)??[]} collectionFloorWei={collectionFloorWei} completeFloor={completeFloor} onChanged={refreshTrading}/>:<div className="royal-nft-action-section">
           {wethListing && <div className="royal-current-price">

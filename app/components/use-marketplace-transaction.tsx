@@ -12,11 +12,11 @@ import { announceMarketplaceUpdate } from "@/lib/marketplace-refresh";
 type Request={address:Address;abi:Abi;functionName:string;args?:readonly unknown[];value?:bigint};
 type Send=(request:Request,label?:string)=>Promise<TransactionReceipt>;
 const active=new Set<string>();
-type Outstanding={hash:Hash;key:string;chainId:MarketplaceChainId;client:Pick<PublicClient,"waitForTransactionReceipt">};
+type Outstanding={hash:Hash;key:string;chainId:MarketplaceChainId;client:Pick<PublicClient,"waitForTransactionReceipt">;onRecoveredConfirmation?:()=>void};
 const outstandingTransactions=new Map<string,Outstanding>();
 const notify=()=>window.dispatchEvent(new Event("marketplace-transaction-change"));
 function persist(key:string,hash?:Hash){try{if(hash)sessionStorage.setItem(`hoj:pending:${key}`,hash);else sessionStorage.removeItem(`hoj:pending:${key}`);}catch{}}
-export function useMarketplaceTransaction(chainId:MarketplaceChainId){
+export function useMarketplaceTransaction(chainId:MarketplaceChainId, { requireMarketplace = true } = {}){
   const {address}=useAccount(),config=useConfig();
   const client=usePublicClient({chainId});
   const {switchChainAsync}=useSwitchChain(),{writeContractAsync}=useWriteContract();
@@ -37,8 +37,8 @@ export function useMarketplaceTransaction(chainId:MarketplaceChainId){
     sync();window.addEventListener("marketplace-transaction-change",sync);
     return()=>window.removeEventListener("marketplace-transaction-change",sync);
   },[address,chainId,client]);
-  async function run(label:string,job:(send:Send)=>Promise<void>){
-    if(!isMarketplaceLive(chainId)){setMessage(`HOJ NFT Marketplace is coming soon on ${getMarketplaceChain(chainId).name}.`);return false;}
+  async function run(label:string,job:(send:Send)=>Promise<void>,onRecoveredConfirmation?:()=>void){
+    if(requireMarketplace&&!isMarketplaceLive(chainId)){setMessage(`HOJ NFT Marketplace is coming soon on ${getMarketplaceChain(chainId).name}.`);return false;}
     if(busy.current)return false;
     if(!address||!client){setMessage("Connect your wallet to continue.");return false;}
     const account=address,key=`${chainId}:${account.toLowerCase()}`;
@@ -75,7 +75,7 @@ export function useMarketplaceTransaction(chainId:MarketplaceChainId){
       const text=error instanceof Error?error.message.split("\n")[0]:"Transaction could not be completed.";
       // A receipt timeout/RPC failure is not proof of an onchain failure.
       if(waiting&&!/failed on chain|canceled or replaced/.test(text)){
-        unresolved.current={hash:waiting,key,chainId,client};outstandingTransactions.set(key,unresolved.current);setUncertain(true);notify();
+        unresolved.current={hash:waiting,key,chainId,client,onRecoveredConfirmation};outstandingTransactions.set(key,unresolved.current);setUncertain(true);notify();
         setMessage("Confirmation is not available yet. Check the transaction before trying again.");
       }else {persist(key);setMessage(transactionError(error));}
       return false;
@@ -90,6 +90,7 @@ export function useMarketplaceTransaction(chainId:MarketplaceChainId){
     try{
       await confirmedReceipt(outstanding.client,outstanding.hash,replacement=>{outstanding.hash=replacement;persist(outstanding.key,replacement);setHash(replacement);});
       persist(outstanding.key);
+      outstanding.onRecoveredConfirmation?.();
       announceMarketplaceUpdate(outstanding.chainId);
       setMessage("Transaction confirmed. Refresh this page to see its result; any remaining step can now be continued.");
       active.delete(outstanding.key);outstandingTransactions.delete(outstanding.key);notify();unresolved.current=null;busy.current=false;setUncertain(false);
