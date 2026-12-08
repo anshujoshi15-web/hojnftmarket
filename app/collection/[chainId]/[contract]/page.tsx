@@ -8,6 +8,7 @@ import { saveCartPrice } from "@/lib/cart-price";
 
 import { FollowCollection } from "@/app/components/followed-collections";
 import { ImageIcon, TrendingUp, Activity, Users, DollarSign, Zap, Clock, Heart, ExternalLink, Check, Grid3X3, List, ShoppingCart, Filter, Search, SlidersHorizontal, X, Maximize2 } from "lucide-react";
+import { useBrowseSnapshot } from "@/app/components/browse-history";
 import { useState, useEffect } from "react";
 import { getMarketplaceChain, type MarketplaceChainId } from "@/lib/marketplace-chains";
 import { formatEther, parseEther } from "viem";
@@ -158,6 +159,20 @@ export default function CollectionPage({ params }: { params: Promise<{ chainId: 
       window.alert("Collection link copied.");
     }
   }
+
+  useBrowseSnapshot("collection", {
+    visibleItems, activeTab, viewMode, sortBy, priceFilter, statusFilter, searchQuery, showFilters, maxPrice,
+  }, view => {
+    setVisibleItems(view.visibleItems);
+    setActiveTab(view.activeTab);
+    setViewMode(view.viewMode);
+    setSortBy(view.sortBy);
+    setPriceFilter(view.priceFilter);
+    setStatusFilter(view.statusFilter);
+    setSearchQuery(view.searchQuery);
+    setShowFilters(view.showFilters);
+    setMaxPrice(view.maxPrice);
+  });
 
   useEffect(() => {
     async function loadCollectionData() {

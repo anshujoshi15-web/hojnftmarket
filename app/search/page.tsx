@@ -1,5 +1,7 @@
 "use client";
 
+import { useBrowseSnapshot } from "@/app/components/browse-history";
+
 import { nftDisplayName } from "@/lib/nft-display-name";
 import { ArrowUpRight, ImageIcon, Search } from "lucide-react";
 import Link from "next/link";
@@ -23,6 +25,10 @@ export default function SearchPage(){
     const requested=Number(params.get("chainId"));
     if(isMarketplaceChainId(requested))setChainFilter(requested);
   });},[]);
+  useBrowseSnapshot("search", { query, chainFilter }, view => {
+    setQuery(view.query);
+    setChainFilter(view.chainFilter);
+  });
   useEffect(()=>{
     let active=true,refreshing=false,update=0;
     const chainIds=(Object.keys(marketplaceChains).map(Number) as MarketplaceChainId[]).filter(id=>marketplaceChains[id].marketplaceStatus==="live");

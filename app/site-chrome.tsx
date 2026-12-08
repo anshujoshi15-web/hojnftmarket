@@ -7,6 +7,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAccount } from "wagmi";
 import { useEffect, useState, useMemo, useRef } from "react";
+import { useBrowseHistory } from "./components/browse-history";
 import { ThemeToggle } from "./theme";
 import { ChainLogo } from "./chain-logo";
 import { marketplaceChains, type MarketplaceChainId } from "@/lib/marketplace-chains";
@@ -135,19 +136,7 @@ export function GlobalHeader() {
     setNotificationCount(0);
   };
 
-  useEffect(()=>{
-    const rememberNftOrigin=(event:MouseEvent)=>{
-      const target=event.target;
-      if(!(target instanceof Element)||window.location.pathname.startsWith("/nft/"))return;
-      const anchor=target.closest<HTMLAnchorElement>("a[href]");
-      if(!anchor)return;
-      const destination=new URL(anchor.href,window.location.href);
-      if(destination.origin!==window.location.origin||!destination.pathname.startsWith("/nft/"))return;
-      try{window.sessionStorage.setItem("hoj-nft-origin",JSON.stringify({href:window.location.pathname+window.location.search,at:Date.now()}));}catch{/* Navigation still works when storage is unavailable. */}
-    };
-    document.addEventListener("click",rememberNftOrigin,true);
-    return()=>document.removeEventListener("click",rememberNftOrigin,true);
-  },[]);
+  useBrowseHistory(pathname);
   useEffect(()=>{
     let frame=0;
     const update=()=>{

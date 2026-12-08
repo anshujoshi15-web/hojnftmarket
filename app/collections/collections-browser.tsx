@@ -1,5 +1,7 @@
 "use client";
 
+import { useBrowseSnapshot } from "@/app/components/browse-history";
+
 import { nftDisplayName } from "@/lib/nft-display-name";
 import { ArrowUpRight, ExternalLink, Flame, Grid2X2, ImageIcon, List, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -36,6 +38,12 @@ export function CollectionsBrowser(){
   const [malkutaQuery,setMalkutaQuery]=useState("");
   const [activeChain,setActiveChain]=useState<"pick"|"all"|MarketplaceChainId>("pick");
   const [layout,setLayout]=useState<"grid"|"list">("grid");
+  useBrowseSnapshot("collections", { query, malkutaQuery, activeChain, layout }, view => {
+    setQuery(view.query);
+    setMalkutaQuery(view.malkutaQuery);
+    setActiveChain(view.activeChain);
+    setLayout(view.layout);
+  });
 
   useEffect(()=>{
     let saved:MarketplaceChainId|"all"|"pick"="pick";

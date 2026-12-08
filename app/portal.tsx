@@ -237,19 +237,6 @@ export function MarketView({data,loading,account,advancedMarketplace,legacy,onBu
   const allNetworks=combined&&data.chain==="All networks";
   const [collectionSearch,setCollectionSearch]=useState("");
   const {metadata,remember,indexing}=useBrowseMetadata(data.listings, Boolean(search.trim() || collectionSearch.trim()));
-  const scrollRestored=useRef(false);
-  useEffect(()=>{
-    if(loading||!data.listings.length||scrollRestored.current)return;
-    scrollRestored.current=true;
-    let frame=0;
-    try{const y=Number(sessionStorage.getItem("aura-market-scroll")??0);frame=requestAnimationFrame(()=>window.scrollTo({top:y,behavior:"instant"}));}catch{}
-    return()=>cancelAnimationFrame(frame);
-  },[loading,data.listings.length]);
-  useEffect(()=>{
-    const save=()=>{try{sessionStorage.setItem("aura-market-scroll",String(window.scrollY));}catch{}};
-    window.addEventListener("pagehide",save);document.addEventListener("click",save);
-    return()=>{window.removeEventListener("pagehide",save);document.removeEventListener("click",save);};
-  },[]);
   const moreRef=useRef<HTMLDivElement>(null);
   const [restored,setRestored]=useState(false);
   useEffect(()=>{

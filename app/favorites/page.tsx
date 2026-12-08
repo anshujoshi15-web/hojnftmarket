@@ -1,5 +1,7 @@
 "use client";
 
+import { useBrowseSnapshot } from "@/app/components/browse-history";
+
 import { nftDisplayName } from "@/lib/nft-display-name";
 import { Heart, ImageIcon, Search, Trash2 } from "lucide-react";
 import { SavedMarketSearches } from "@/app/components/saved-market-searches";
@@ -24,6 +26,10 @@ export default function FavoritesPage(){
   const[items,setItems]=useState<FavoriteItem[]>([]); const[loading,setLoading]=useState(true);
   const[query,setQuery]=useState("");
   const [showcase, setShowcase] = useState<Record<string, string>>({});
+  useBrowseSnapshot("saved", { query, showcase }, view => {
+    setQuery(view.query);
+    setShowcase(view.showcase);
+  });
   const selected = items.filter(item => Object.hasOwn(showcase, item.id));
   const params = new URLSearchParams();
   selected.forEach(item => params.append("item", JSON.stringify([item.id, showcase[item.id]])));

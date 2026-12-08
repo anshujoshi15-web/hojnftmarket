@@ -19,6 +19,7 @@ import { ProfileListingFlow } from "../components/profile-listing-flow";
 import { ProfileEditionListingFlow } from "../components/profile-edition-listing-flow";
 import { UsdEstimate } from "../components/usd-estimate";
 import { matchesNftQuery } from "@/lib/nft-search";
+import { useBrowseSnapshot } from "../components/browse-history";
 import { ProfileWalletIdentity } from "../components/profile-wallet-identity";
 import { NftCardVideo } from "../components/nft-card-video";
 
@@ -221,6 +222,20 @@ function WalletProfile({ address }: { address: Address | undefined }) {
     }catch{/* Use the connected network when storage is unavailable. */}
     queueMicrotask(()=>{setSelectedChain(saved);setNetworkSelectionReady(true);});
   },[]);
+
+  useBrowseSnapshot(`profile:${address?.toLowerCase()}`, {
+    activeTab, statusFilter, nftQuery, collectionView, collectionFilter, profileFilters, density, selectedChain, visibleCards,
+  }, view => {
+    setActiveTab(view.activeTab);
+    setStatusFilter(view.statusFilter);
+    setNftQuery(view.nftQuery);
+    setCollectionView(view.collectionView);
+    setCollectionFilter(view.collectionFilter);
+    setProfileFilters(view.profileFilters);
+    setDensity(view.density);
+    setSelectedChain(view.selectedChain);
+    setVisibleCards(view.visibleCards);
+  });
 
   function chooseNetwork(value:string){
     const selected=value==="all"||value==="wallet"||value==="pick"?value:Number(value) as MarketplaceChainId;

@@ -1,6 +1,7 @@
 "use client";
 
 import { nftDisplayName } from "@/lib/nft-display-name";
+import { browseOrigin } from "./components/browse-history";
 import { NftAirdrop } from "./components/nft-airdrop";
 import { NftReportLink } from "./components/nft-report-link";
 
@@ -12,6 +13,7 @@ import { PurchaseSummary } from "@/app/components/purchase-summary";
 import { ConnectButton } from "@rainbow-me/rainbowkit";
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronDown, Copy, ExternalLink, Heart, ImageIcon, RefreshCw, Share2, ShieldCheck, ShoppingCart, Tag, Wallet, TrendingUp, Activity, Layers, History, Info, X } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatEther, parseEther, erc20Abi, erc1155Abi, zeroAddress, type Address } from "viem";
@@ -46,7 +48,14 @@ const polygonWeth = "0x7ceB23fD6bC0adD59E62ac25578270cFf1b9f619" as const;
 const short=(value:string)=>`${value.slice(0,6)}…${value.slice(-4)}`;
 
 export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=false}:{chainId:number;contract:string;tokenId:string;returnTo?:"/market"|"/profile";legacy?:boolean}){
-  const[returnHref,setReturnHref]=useState(legacy?`/legacy?chainId=${chainId}`:returnTo==="/market"?"/":returnTo);
+  const router = useRouter();
+  const [origin, setOrigin] = useState<string>();
+  const returnHref = origin ?? (legacy ? `/legacy?chainId=${chainId}` : returnTo === "/profile" ? "/profile" : "/");
+  function returnToPrevious(event: { preventDefault(): void }) {
+    if (!browseOrigin()) return;
+    event.preventDefault();
+    router.back();
+  }
   const valid=isMarketplaceChainId(chainId)&&/^0x[a-fA-F0-9]{40}$/.test(contract)&&/^\d+$/.test(tokenId);
   const marketChainId:MarketplaceChainId=isMarketplaceChainId(chainId)?chainId:109;
   const chain=getMarketplaceChain(marketChainId);
@@ -109,21 +118,10 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
     ? tokenListing : null;
   const listingCurrency = payment === "weth" ? "WETH" : chain.currency;
 
-  useEffect(()=>{
-    let active=true;
-    queueMicrotask(()=>{
-      if(!active)return;
-      if(legacy){setReturnHref(`/legacy?chainId=${chainId}`);return;}
-      if(returnTo==="/profile"){setReturnHref("/profile");return;}
-      try{
-        const stored=JSON.parse(window.sessionStorage.getItem("hoj-nft-origin")??"null") as {href?:string;at?:number}|null;
-        const href=stored?.href;
-        if(href&&href.startsWith("/")&&!href.startsWith("//")&&!href.startsWith("/nft/")&&typeof stored?.at==="number"&&Date.now()-stored.at<30*60_000){setReturnHref(href);return;}
-      }catch{/* Use the Discover page when no safe source is recorded. */}
-      setReturnHref("/");
-    });
-    return()=>{active=false;};
-  },[returnTo,legacy,chainId]);
+  useEffect(() => {
+    const previous = browseOrigin();
+    queueMicrotask(() => setOrigin(previous));
+  }, [chainId, contract, tokenId, legacy]);
 
   const loadMetadata=useCallback(async(refresh=false)=>{
     const query=new URLSearchParams({chainId:String(chainId),contract,tokenId});
@@ -361,7 +359,7 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
 
   return <main className="royal-nft-page aura-item-page">
     <div className="royal-nft-stage">
-    <Link href={returnHref} className="aura-item-back"><ArrowLeft size={16} aria-hidden="true"/> {returnTo === "/profile" ? "Back to profile" : "Back to browsing"}</Link>
+    <Link href={returnHref} onNavigate={returnToPrevious} data-aura-back className="aura-item-back"><ArrowLeft size={16} aria-hidden="true"/> {returnTo === "/profile" ? "Back to profile" : "Back to browsing"}</Link>
     <nav className="royal-nft-nav" aria-label="NFT gallery and actions">
       <div className="royal-nft-gallery-nav">
         {previousItem?<Link href={galleryHref(previousItem.tokenId)} className="royal-nft-gallery-back" aria-label="Previous NFT in your wallet" title="Previous NFT"><ArrowLeft size={18}/></Link>:<button type="button" className="royal-nft-gallery-back" aria-label="Previous NFT in your wallet" disabled><ArrowLeft size={18}/></button>}
@@ -387,7 +385,7 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
         <button className={favorite.favorite?"active":""} onClick={favorite.toggle} aria-label={favorite.favorite?"Remove from favorites":"Add to favorites"} title={favorite.favorite?"Remove from favorites":"Add to favorites"}>
           <Heart size={16} fill={favorite.favorite?"currentColor":"none"}/>
         </button>
-        <Link href={returnHref} className="royal-nft-gallery-close" aria-label="Close NFT view"><X size={19}/></Link>
+        <Link href={returnHref} onNavigate={returnToPrevious} data-aura-back className="royal-nft-gallery-close" aria-label="Close NFT view"><X size={19}/></Link>
       </div>
     </nav>
 

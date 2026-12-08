@@ -1,5 +1,7 @@
 "use client";
 
+import { useBrowseSnapshot } from "@/app/components/browse-history";
+
 import { isShibMagazine, shibMagazine } from "@/lib/shib-magazine";
 import { nftDisplayName } from "@/lib/nft-display-name";
 import { useCardMetadata } from "./components/nft-card-metadata";
@@ -209,6 +211,10 @@ export default function Home({ children }: { children?: import("react").ReactNod
     }catch{/* Show all networks when session storage is unavailable. */}
     queueMicrotask(()=>setActiveChain(saved));
   },[]);
+  useBrowseSnapshot("discover", { activeChain, visibleCountByChain }, view => {
+    setActiveChain(view.activeChain);
+    setVisibleCountByChain(view.visibleCountByChain);
+  });
   function chooseNetwork(chain:MarketplaceChainId|"all"){
     setActiveChain(chain);
     try{window.sessionStorage.setItem("hoj-marketplace-network",String(chain));}catch{/* The page can still be filtered without storage. */}
