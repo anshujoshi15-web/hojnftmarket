@@ -24,7 +24,9 @@ test("wallet holdings retries a throttled explorer and keeps NFT metadata",async
     assert.equal(body.nfts.length,1);
     assert.equal(body.nfts[0].tokenId,"42");
     assert.equal(body.nfts[0].collection,"Shib Magazine Covers");
-    assert.equal(body.nfts[0].imageUrl,"https://gateway.pinata.cloud/ipfs/QmdWc6vGdmZGNAy5TAPX6DEqsL2QH6ua1DRDrNPqnXeXdG/42.png");
+    const image=new URL(body.nfts[0].imageUrl,request.url);
+    assert.equal(image.pathname,"/api/nft-image");
+    assert.equal(image.searchParams.get("source"),"https://ipfs.io/ipfs/QmdWc6vGdmZGNAy5TAPX6DEqsL2QH6ua1DRDrNPqnXeXdG/42.png");
   }finally{globalThis.fetch=originalFetch;}
 });
 
@@ -47,12 +49,38 @@ test("wallet holdings keep a partial page but never label it complete",async()=>
   }finally{globalThis.fetch=originalFetch;}
 });
 
+test("Cronos accepts an empty completed Blockscout page without a recent-only scan",async t=>{
+  const {GET}=await loadModule("app/api/wallet-nfts/route.ts");
+  const calls=t.mock.method(globalThis,"fetch",async()=>Response.json({items:[],next_page_params:null}));
+  const response=await GET(new Request(request.url.replace("109","25")));
+  assert.equal((await response.json()).complete,true);
+  assert.equal(calls.mock.callCount(),1);
+  assert.equal(new URL(calls.mock.calls[0].arguments[0]).hostname,"cronos.blockscout.com");
+});
+
+test("BNB paginates older ERC721 and ERC1155 holdings with balances",async t=>{
+  const {GET}=await loadModule("app/api/wallet-nfts/route.ts");
+  t.mock.method(globalThis,"fetch",async input=>{
+    const url=new URL(input);
+    assert.equal(url.hostname,"bnb-mainnet.g.alchemy.com");
+    const next=url.searchParams.get("pageKey")==="second";
+    return Response.json({pageKey:next?null:"second",ownedNfts:[{
+      contract:{address:contract},tokenId:next?"0x12":"0x11",
+      tokenType:next?"ERC1155":"ERC721",balance:next?"4":"1"
+    }]});
+  });
+  const body=await (await GET(new Request(request.url.replace("109","56")))).json();
+  assert.equal(body.complete,true);
+  assert.deepEqual(body.nfts.map(n=>[n.tokenId,n.quantity]),[["17","1"],["18","4"]]);
+});
+
 test("Cronos wallet holdings use paginated indexed collections without a false completeness claim",async()=>{
   const {GET}=await loadModule("app/api/wallet-nfts/route.ts");
   const originalFetch=globalThis.fetch;
   const pages=[];
   globalThis.fetch=async input=>{
     const url=new URL(input);
+    if(url.hostname==="cronos.blockscout.com")return new Response(null,{status:503});
     assert.equal(url.hostname,"api.ebisusbay.com");
     assert.equal(url.searchParams.get("blacklist"),"0,1,4");
     const page=Number(url.searchParams.get("page"));pages.push(page);

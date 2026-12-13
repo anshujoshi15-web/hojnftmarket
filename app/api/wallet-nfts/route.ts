@@ -131,7 +131,7 @@ function explorerCandidates(chainId: MarketplaceChainId) {
   const proUrl = `https://api.blockscout.com/${chainId}/api/v2`;
   const candidates: Array<{ url: string; apiKey?: string }> = [];
 
-  for (const url of [configured, chainId === 25 ? undefined : chain.explorerApiUrl]) {
+  for (const url of [configured, chainId === 56 ? undefined : chain.explorerApiUrl]) {
     if (!url || candidates.some(candidate => candidate.url === url)) continue;
     if (url === proUrl && !blockscoutKey) continue;
     candidates.push({ url, apiKey: url === proUrl ? blockscoutKey : undefined });
@@ -256,6 +256,7 @@ const ALCHEMY_NETWORKS: Partial<Record<MarketplaceChainId, string>> = {
   8453: "base-mainnet",
   4663: "robinhood-mainnet",
   33139: "apechain-mainnet",
+  56: "bnb-mainnet",
   7777777: "zora-mainnet",
 };
 
@@ -472,9 +473,11 @@ export async function GET(request: Request) {
   const sources: string[] = [];
   let providerSucceeded = false;
 
-  if (runtime.ALCHEMY_API_KEY && ALCHEMY_NETWORKS[chainId]) {
+  // BNB has a public, rate-limited Alchemy endpoint. Prefer the server key.
+  const nftKey = runtime.ALCHEMY_API_KEY?.trim() || (chainId === 56 ? "demo" : undefined);
+  if (nftKey && ALCHEMY_NETWORKS[chainId]) {
     try {
-      const {nfts,complete,warning} = await fetchFromAlchemy(address, chainId, runtime.ALCHEMY_API_KEY);
+      const {nfts,complete,warning} = await fetchFromAlchemy(address, chainId, nftKey);
       providerSucceeded ||= complete;
       if(warning)warnings.push(warning);
       mergeNfts(holdings, nfts);
@@ -491,15 +494,6 @@ export async function GET(request: Request) {
     }
   }
 
-  if(chainId===25){
-    const result=await fetchFromEbisu(address);
-    if(result.complete&&!runtime.CRONOS_EXPLORER_API_URL&&!runtime.BLOCKSCOUT_API_KEY&&result.nfts.length>0){
-      return Response.json({owner:address,chainId,nfts:outputNfts(result.nfts),complete:false,coverage:"indexed-collections",source:"ebisus-bay",explorerAddressUrl:`${chain.explorerUrl}/address/${address}`,warnings:["Cronos holdings shown from indexed collections; other NFTs may need a dedicated wallet indexer."]},{headers:{"Cache-Control":"private, max-age=30"}});
-    }
-    if(result.warning)warnings.push(result.warning);
-    mergeNfts(holdings,result.nfts);
-    sources.push(result.complete?"ebisus-bay":"ebisus-bay-partial");
-  }
 
   if (chainId === 5042 && runtime.OPENSEA_API_KEY) {
     try {
@@ -542,6 +536,13 @@ export async function GET(request: Request) {
       const message = error instanceof Error ? error.message : "unknown explorer error";
       warnings.push(`${candidate.url}: ${message}`);
     }
+  }
+
+  if (chainId === 25 && !providerSucceeded) {
+    const result = await fetchFromEbisu(address);
+    if (result.warning) warnings.push(result.warning);
+    mergeNfts(holdings, result.nfts);
+    sources.push(result.complete ? "ebisus-bay" : "ebisus-bay-partial");
   }
 
   const limitedNetwork = chainId === 25 || chainId === 5042;

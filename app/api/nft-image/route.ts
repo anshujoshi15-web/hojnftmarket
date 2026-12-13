@@ -17,6 +17,7 @@ const ALCHEMY_NETWORKS: Partial<Record<number, string>> = {
   8453: "base-mainnet",
   4663: "robinhood-mainnet",
   33139: "apechain-mainnet",
+  56: "bnb-mainnet",
   7777777: "zora-mainnet",
 };
 const tokenUriAbi = [{
