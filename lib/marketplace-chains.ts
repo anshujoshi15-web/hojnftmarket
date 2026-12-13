@@ -25,6 +25,20 @@ export const marketplaceChains = {
     marketplaceDeployBlock: 96559481,
     marketplaceStatus: "live",
   },
+  56: {
+    id: 56,
+    slug: "bnb",
+    name: "BNB Chain",
+    currency: "BNB",
+    explorerUrl: "https://bscscan.com",
+    explorerApiUrl: "https://bnb.blockscout.com/api/v2",
+    rpcUrl: "https://bsc-rpc.publicnode.com",
+    confirmations: 12,
+    // Set BNB_MARKETPLACE_ADDRESS after deploying the marketplace contract.
+    marketplaceAddress: "0x0000000000000000000000000000000000000000",
+    marketplaceDeployBlock: 0,
+    marketplaceStatus: "coming_soon",
+  },
   109: {
     id: 109,
     slug: "shibarium",

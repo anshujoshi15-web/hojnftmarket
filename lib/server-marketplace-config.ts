@@ -16,6 +16,9 @@ export type RuntimeEnv = {
   CRONOS_LEGACY_MARKETPLACE_ADDRESS?: string;
   CRONOS_LEGACY_MARKETPLACE_DEPLOY_BLOCK?: string;
   CRONOS_RPC_URL?: string;
+  BNB_MARKETPLACE_ADDRESS?: string;
+  BNB_MARKETPLACE_DEPLOY_BLOCK?: string;
+  BNB_RPC_URL?: string;
   SHIBARIUM_MARKETPLACE_ADDRESS?: string;
   SHIBARIUM_MARKETPLACE_DEPLOY_BLOCK?: string;
   SHIBARIUM_LEGACY_MARKETPLACE_ADDRESS?: string;
@@ -78,6 +81,14 @@ export function chainConfig(runtime: RuntimeEnv, chainId: MarketplaceChainId) {
     const address=!configuredAddress||configuredAddress.toLowerCase()===CRONOS_V7_ADDRESS.toLowerCase()?chain.marketplaceAddress:configuredAddress;
     const deployBlock=address.toLowerCase()===chain.marketplaceAddress.toLowerCase()?String(chain.marketplaceDeployBlock):runtime.CRONOS_MARKETPLACE_DEPLOY_BLOCK??String(chain.marketplaceDeployBlock);
     return {fallbackRpcUrl,chain,address,deployBlock,rpcUrl:runtime.CRONOS_RPC_URL??chain.rpcUrl};
+  }
+  if (chainId === 56) {
+    const configuredAddress=runtime.BNB_MARKETPLACE_ADDRESS;
+    const address=configuredAddress?.trim() && isAddress(configuredAddress,{strict:false}) ? configuredAddress : chain.marketplaceAddress;
+    const deployBlock=address.toLowerCase()===chain.marketplaceAddress.toLowerCase()
+      ? String(chain.marketplaceDeployBlock)
+      : runtime.BNB_MARKETPLACE_DEPLOY_BLOCK ?? String(chain.marketplaceDeployBlock);
+    return {fallbackRpcUrl,chain,address,deployBlock,rpcUrl:runtime.BNB_RPC_URL??chain.rpcUrl};
   }
   if (chainId === 109) {
     const configuredAddress=runtime.SHIBARIUM_MARKETPLACE_ADDRESS ?? runtime.MARKETPLACE_ADDRESS;
