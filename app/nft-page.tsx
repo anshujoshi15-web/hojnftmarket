@@ -213,10 +213,23 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
     return indexer?.stale ? null : indexed??null;
   },[indexer,contract,tokenId,directListing,isEdition,marketChainId]);
   const activity=useMemo(()=>indexer?.activity.filter(item=>item.nftAddress?.toLowerCase()===contract.toLowerCase()&&item.tokenId===tokenId)??[],[indexer,contract,tokenId]);
-  const relatedItems=walletCollectionItems.filter(item=>item.tokenId!==tokenId);
+  const [traitList,setTraitList]=useState(false);
+  const [eventFilter,setEventFilter]=useState("");
   const galleryItems=useMemo(()=>{
-    return [...walletCollectionItems].filter(item=>/^\d+$/.test(item.tokenId)).sort((a,b)=>BigInt(a.tokenId)<BigInt(b.tokenId)?-1:BigInt(a.tokenId)>BigInt(b.tokenId)?1:0);
-  },[walletCollectionItems]);
+    const items=new Map(walletCollectionItems.map(item=>[item.tokenId,item]));
+    items.set(tokenId,{tokenId,name:nftDisplayName(nft?.name,nft?.collection,tokenId),imageUrl:nft?.imageUrl??null,videoUrl:nft?.videoUrl});
+    for(const row of indexer?.listings??[]){
+      if(items.size>=60)break;
+      if(row.nftAddress.toLowerCase()!==contract.toLowerCase()||items.has(row.tokenId))continue;
+      items.set(row.tokenId,{tokenId:row.tokenId,name:nftDisplayName(null,nft?.collection,row.tokenId),
+        imageUrl:`/api/nft-image?chainId=${chainId}&contract=${contract}&tokenId=${row.tokenId}`});
+    }
+    return [...items.values()].filter(item=>/^\d+$/.test(item.tokenId)).sort((a,b)=>BigInt(a.tokenId)<BigInt(b.tokenId)?-1:1);
+  },[walletCollectionItems,indexer,chainId,contract,tokenId,nft]);
+  const relatedItems=galleryItems.filter(item=>item.tokenId!==tokenId);
+  const bestOffer=indexer?.stale?0n:indexer?.offers?.reduce((best,o)=>
+    o.nftAddress.toLowerCase()===contract.toLowerCase()&&o.tokenId===tokenId&&o.status==="active"&&
+    o.expiresAt>Date.now()/1000&&BigInt(o.amount)>best?BigInt(o.amount):best,0n)??0n;
   const galleryIndex=galleryItems.findIndex(item=>item.tokenId===tokenId);
   const previousItem=galleryItems.length>1?galleryItems[galleryIndex<0?galleryItems.length-1:(galleryIndex-1+galleryItems.length)%galleryItems.length]:null;
   const nextItem=galleryItems.length>1?galleryItems[galleryIndex<0?0:(galleryIndex+1)%galleryItems.length]:null;
@@ -357,14 +370,14 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
     }catch{setStatus("Your browser could not save the cart. Please try Buy now instead.");}
   }
 
-  return <main className="royal-nft-page aura-item-page">
+  return <main className="royal-nft-page aura-item-page" id="item-viewer">
     <div className="royal-nft-stage">
-    <Link href={returnHref} onNavigate={returnToPrevious} data-aura-back className="aura-item-back"><ArrowLeft size={16} aria-hidden="true"/> {returnTo === "/profile" ? "Back to profile" : "Back to browsing"}</Link>
+
     <nav className="royal-nft-nav" aria-label="NFT gallery and actions">
       <div className="royal-nft-gallery-nav">
         {previousItem?<Link href={galleryHref(previousItem.tokenId)} className="royal-nft-gallery-back" aria-label="Previous NFT in your wallet" title="Previous NFT"><ArrowLeft size={18}/></Link>:<button type="button" className="royal-nft-gallery-back" aria-label="Previous NFT in your wallet" disabled><ArrowLeft size={18}/></button>}
-        <div ref={thumbnailStripRef} className="royal-nft-thumbnails" aria-label={`NFTs from this collection in your connected wallet on ${chain.name}`}>
-          {galleryItems.map(item=>item.tokenId===tokenId?<span key={item.tokenId} className="royal-nft-thumb active" aria-current="page" title={item.name}>{item.imageUrl&&!artFailed?<Image src={item.imageUrl} alt={item.name} fill unoptimized sizes="52px"/>:item.videoUrl?<NftCardVideo src={item.videoUrl} label={item.name}/>:<ImageIcon size={20}/>}</span>:<Link key={item.tokenId} className="royal-nft-thumb" href={galleryHref(item.tokenId)} title={item.name}>{item.imageUrl?<Image src={item.imageUrl} alt={item.name} fill unoptimized sizes="52px"/>:item.videoUrl?<NftCardVideo src={item.videoUrl} label={item.name}/>:<ImageIcon size={20}/>}</Link>)}
+        <div ref={thumbnailStripRef} className="royal-nft-thumbnails" aria-label="Collection NFTs">
+          {galleryItems.map(item=>item.tokenId===tokenId?<span key={item.tokenId} className="royal-nft-thumb active" aria-current="page" title={item.name}>{item.imageUrl&&!artFailed?<Image src={item.imageUrl} alt={item.name} fill unoptimized sizes="52px"/>:item.videoUrl?<NftCardVideo src={item.videoUrl} label={item.name}/>:<ImageIcon size={20}/>}</span>:<Link replace prefetch={false} key={item.tokenId} className="royal-nft-thumb" href={galleryHref(item.tokenId)} title={item.name}>{item.imageUrl?<Image src={item.imageUrl} alt={item.name} fill unoptimized sizes="52px"/>:item.videoUrl?<NftCardVideo src={item.videoUrl} label={item.name}/>:<ImageIcon size={20}/>}</Link>)}
           {!galleryItems.length&&<span className="royal-nft-thumb-empty">{!address?"Connect wallet to browse your NFTs":walletCollectionLoading?"Loading your NFTs…":"No NFTs from this collection in your wallet"}</span>}
         </div>
         {nextItem?<Link href={galleryHref(nextItem.tokenId)} className="royal-nft-gallery-next" aria-label="Next NFT in your wallet" title="Next NFT"><ArrowRight size={18}/></Link>:<button type="button" className="royal-nft-gallery-next" aria-label="Next NFT in your wallet" disabled><ArrowRight size={18}/></button>}
@@ -388,7 +401,6 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
         <Link href={returnHref} onNavigate={returnToPrevious} data-aura-back className="royal-nft-gallery-close" aria-label="Close NFT view"><X size={19}/></Link>
       </div>
     </nav>
-
     <div className="royal-nft-split">
       <div className="royal-nft-media">
         <div className={`royal-nft-art ${(nft?.imageUrl||nft?.videoUrl)&&!artFailed?"":"empty"}`}>
@@ -424,6 +436,20 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
         </div>
 
         {isEdition&&<div className="royal-nft-edition-supply"><span>EDITIONS MINTED</span><strong>{editionSupply===undefined?"Unavailable":editionSupply.toLocaleString()}</strong></div>}
+        <div className="royal-nft-market-info">
+          <div className="royal-market-stat">
+            <span>Last Sale</span>
+            <strong>{lastSale?.price?<>{formatEther(BigInt(lastSale.price))} {chain.currency}<UsdEstimate wei={lastSale.price} currency={chain.currency}/></>:"—"}</strong>
+          </div>
+          <div className="royal-market-stat">
+            <span>{completeFloor?"Marketplace Floor":"Observed Listing Low"}</span>
+            <strong>{collectionFloor?<>{collectionFloor} {chain.currency}{collectionFloorWei!==null&&<UsdEstimate wei={collectionFloorWei} currency={chain.currency}/>}</>:"—"}</strong>
+          </div>
+          <div className="royal-market-stat">
+            <span>Best offer</span>
+            <strong>{bestOffer?formatEther(bestOffer)+" "+chain.currency:"—"}</strong>
+          </div>
+        </div>
 
         {valid&&address&&<NftAirdrop
           key={`${marketChainId}:${nftAddress}:${tokenId}:${address}`}
@@ -474,24 +500,7 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
         </div>}
         {valid && <NftReportLink chainId={marketChainId} contract={contract} tokenId={tokenId} />}
       </div>
-    </div>
-    </div>
-
     <div className="aura-item-insights">
-        <div className="royal-nft-market-info">
-          <div className="royal-market-stat">
-            <span>Last Sale</span>
-            <strong>{lastSale?.price?<>{formatEther(BigInt(lastSale.price))} {chain.currency}<UsdEstimate wei={lastSale.price} currency={chain.currency}/></>:"—"}</strong>
-          </div>
-          <div className="royal-market-stat">
-            <span>{completeFloor?"Marketplace Floor":"Observed Listing Low"}</span>
-            <strong>{collectionFloor?<>{collectionFloor} {chain.currency}{collectionFloorWei!==null&&<UsdEstimate wei={collectionFloorWei} currency={chain.currency}/>}</>:"—"}</strong>
-          </div>
-          <div className="royal-market-stat">
-            <span>Traits</span>
-            <strong>{nft?.traits?.length??"—"}</strong>
-          </div>
-        </div>
 
     <section className="royal-nft-tabs">
       <button className={activeTab==="details"?"active":""} onClick={()=>setActiveTab("details")}>
@@ -509,7 +518,7 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
       {activeTab==="details"&&<>
         <details className="royal-nft-accordion" open>
           <summary><Layers size={17}/><span>Traits</span><small>{nft?.traits?.length??0}</small><ChevronDown size={17}/></summary>
-          <div className="royal-nft-accordion-body">{nft?.traits?.length?<div className="royal-traits-grid">{nft.traits.map(trait=><div key={`${trait.type}:${trait.value}`} className="royal-trait-card"><small>{trait.type}</small><strong>{trait.value}</strong></div>)}</div>:<p>No traits were supplied in this NFT&apos;s metadata.</p>}</div>
+          <div className="royal-nft-accordion-body">{nft?.traits?.length?<><button className="trait-switch" aria-pressed={traitList} onClick={()=>setTraitList(!traitList)}>{traitList?"Grid view":"List view"}</button><div className="royal-traits-grid" data-list={traitList}>{nft.traits.map(trait=><div key={`${trait.type}:${trait.value}`} className="royal-trait-card"><small>{trait.type}</small><strong>{trait.value}</strong></div>)}</div></>:<p>No traits were supplied in this NFT&apos;s metadata.</p>}</div>
         </details>
         <details className="royal-nft-accordion">
           <summary><History size={17}/><span>Price history</span><ChevronDown size={17}/></summary>
@@ -555,7 +564,8 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
         <div className="royal-nft-panel">
           <header><Activity size={16}/><span>Activity</span><small>{activity.length}</small></header>
           {activity.length?<div className="royal-activity-timeline">
-            {activity.map(item=><div key={item.id} className="royal-activity-item">
+            <div className="event-filters">{["",...new Set(activity.map(row=>row.eventType))].map(kind=><button key={kind} aria-pressed={kind===eventFilter} onClick={()=>setEventFilter(kind)}>{kind.replaceAll("_"," ")||"All"}</button>)}</div>
+            {activity.filter(item=>!eventFilter||item.eventType===eventFilter).map(item=><div key={item.id} className="royal-activity-item">
               <div className="royal-activity-icon">
                 {(["sold","offer_accepted"].includes(item.eventType))&&<TrendingUp size={16}/>}
                 {item.eventType==="listed"&&<Tag size={16}/>}
@@ -575,17 +585,17 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
 
     </section>
 
-    {activeTab==="details"&&address&&<details className="royal-nft-more-from-collection royal-nft-accordion">
-      <summary><ImageIcon size={17}/><span>More from this collection in your wallet</span><small>{Math.min(relatedItems.length,6)}</small><ChevronDown size={17}/></summary>
+    {activeTab==="details"&&<details className="royal-nft-more-from-collection royal-nft-accordion">
+      <summary><ImageIcon size={17}/><span>More from this collection</span><small>{Math.min(relatedItems.length,6)}</small><ChevronDown size={17}/></summary>
       <div className="royal-collection-grid">
         {relatedItems.slice(0,6).map(item=>(
-          <Link key={item.tokenId} href={`/nft/${chainId}/${contract}/${item.tokenId}${legacy?"?legacy=1":returnTo==="/profile"?"?from=profile":""}`} className="royal-collection-item">
+          <Link replace prefetch={false} key={item.tokenId} href={galleryHref(item.tokenId)} className="royal-collection-item">
             <div className="royal-collection-item-art">
               {item.imageUrl?<Image src={item.imageUrl} alt={item.name} fill unoptimized sizes="140px"/>:item.videoUrl?<NftCardVideo src={item.videoUrl} label={item.name} style={{width:"100%",height:"100%",objectFit:"cover"}}/>:<ImageIcon size={20}/>}
             </div>
             <div className="royal-collection-item-info">
               <small>{item.name}</small>
-              <strong>In your wallet</strong>
+              <strong>{walletCollectionItems.some(w=>w.tokenId===item.tokenId)?"In your wallet":"View NFT"}</strong>
             </div>
           </Link>
         ))}
@@ -593,6 +603,8 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
         {walletCollectionMessage&&<p>{walletCollectionMessage}</p>}
       </div>
     </details>}
+    </div>
+    </div>
     </div>
     </div>
 

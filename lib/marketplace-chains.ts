@@ -34,10 +34,9 @@ export const marketplaceChains = {
     explorerApiUrl: "https://bnb.blockscout.com/api/v2",
     rpcUrl: "https://bsc-rpc.publicnode.com",
     confirmations: 12,
-    // Set BNB_MARKETPLACE_ADDRESS after deploying the marketplace contract.
-    marketplaceAddress: "0x0000000000000000000000000000000000000000",
-    marketplaceDeployBlock: 0,
-    marketplaceStatus: "coming_soon",
+    marketplaceAddress: "0xb0069a06d955e11359733d1a74a6ddb7c81e7118",
+    marketplaceDeployBlock: 139094604,
+    marketplaceStatus: "live",
   },
   109: {
     id: 109,

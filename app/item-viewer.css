@@ -1,0 +1,62 @@
+/* Item viewer */
+body:has(#item-viewer) { overflow:hidden }
+#item-viewer { --paper:#0a0a0a; --panel:#101010; --rule:#292929; --ink:#fafafa; --accent:#eac374 }
+[data-theme="light"] #item-viewer { --paper:white; --panel:#fff9ea; --rule:#d4af64; --ink:black; --accent:#b78832 }
+#item-viewer .royal-nft-stage {
+  position:fixed; inset:14px; z-index:300; width:auto; max-width:none; height:auto;
+  display:grid; grid-template-rows:auto minmax(0,1fr); overflow:hidden;
+  border:1px solid var(--rule); border-radius:12px; background:var(--paper);
+  box-shadow:0 0 0 100vmax #000c; color:var(--ink); font:14px/1.5 Inter,sans-serif;
+}
+#item-viewer .royal-nft-nav { display:flex; align-items:center; justify-content:space-between; padding:10px 16px; gap:10px; background:var(--panel); border:0; border-bottom:1px solid var(--rule); position:relative; top:auto; z-index:5 }
+#item-viewer .royal-nft-gallery-nav { display:flex; width:40%; min-width:0; gap:10px; align-items:center }
+#item-viewer .royal-nft-thumbnails { display:flex; flex:1; min-width:0; overflow-x:auto; gap:6px; scrollbar-width:none; padding:3px }
+#item-viewer .royal-nft-thumb { flex:0 0 36px; width:36px; height:36px; border-radius:5px; opacity:.66 }
+#item-viewer .royal-nft-thumb.active { opacity:1; outline:2px solid var(--accent) }
+#item-viewer .royal-nft-nav :is(.royal-nft-gallery-back,.royal-nft-gallery-next,.royal-nft-gallery-close) { border-radius:50%; background:var(--paper); color:var(--ink); border:1px solid var(--rule); flex:none }
+#item-viewer .royal-nft-split { display:grid; grid-template-columns:42% minmax(0,1fr); grid-template-rows:minmax(0,1fr); align-items:stretch; min-height:0; height:100%; padding:0; gap:0; overflow:hidden }
+#item-viewer .royal-nft-split .royal-nft-media { display:flex; flex-direction:column; justify-content:center; padding:20px; min-height:0; background:var(--panel); border-right:1px solid var(--rule); position:static; height:auto }
+#item-viewer .royal-nft-split .royal-nft-art { position:relative; width:100%; height:auto; aspect-ratio:1; min-height:0; flex:0 1 auto; max-height:100%; border:0; border-radius:0; background:transparent }
+#item-viewer :is(.royal-nft-art,.royal-collection-item-art,.royal-listing-nft-art) img { object-fit:contain!important }
+#item-viewer .royal-nft-media-info { font-size:11px; margin-top:10px; flex:none }
+#item-viewer .royal-nft-info-scroll { grid-column:2; overflow:auto; padding:clamp(14px,1.8vw,28px); background:var(--paper); min-width:0; overflow-wrap:anywhere }
+#item-viewer .royal-nft-details, #item-viewer .aura-item-insights { display:block; width:100%; padding:0; margin:0; background:transparent; border:0 }
+#item-viewer .royal-nft-header h1 { font:700 clamp(22px,2.3vw,34px)/1.2 Inter,sans-serif; letter-spacing:-.035em; margin:0 0 12px; color:var(--ink) }
+#item-viewer :is(.royal-nft-owner,.royal-nft-badges,.royal-nft-header) { margin:8px 0; padding:0; gap:6px; font-size:13px }
+#item-viewer .royal-badge { font:11px monospace; padding:3px 6px; box-shadow:none }
+#item-viewer :is(.royal-nft-market-info,.royal-nft-action-section,.royal-nft-accordion) { padding:14px; background:var(--panel); border:1px solid var(--rule); border-radius:9px; margin:10px 0; width:100% }
+#item-viewer .royal-nft-market-info { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-top:18px }
+#item-viewer .royal-market-stat { min-width:0; padding:0 }
+#item-viewer .royal-market-stat strong { font:600 14px/1.5 monospace }
+#item-viewer .royal-nft-actions { display:flex; flex-wrap:wrap; gap:8px }
+#item-viewer .royal-nft-actions :is(button,a) { flex:1 1 135px; border-radius:30px; padding:10px; justify-content:center; font-size:14px }
+#item-viewer .royal-nft-info-scroll .royal-nft-tabs { position:sticky; top:calc(-1 * clamp(14px,1.8vw,28px)); background:var(--paper); z-index:3; padding:8px 0 0; display:flex; gap:18px }
+#item-viewer .royal-nft-tabs button { font:500 13px Inter,sans-serif; padding:14px 0 }
+#item-viewer .royal-nft-info-scroll .royal-nft-content { display:block; padding:0; margin:14px 0 }
+#item-viewer .royal-nft-accordion { padding:0; margin:7px 0 }
+#item-viewer .royal-nft-accordion summary { padding:15px; font:600 14px Inter,sans-serif; cursor:pointer }
+#item-viewer .royal-nft-accordion-body { padding:12px 14px; font-size:13px }
+#item-viewer :is(.royal-traits-grid,.royal-collection-grid) { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px }
+#item-viewer .royal-trait-card { padding:12px; background:var(--paper); border:1px solid var(--rule); min-width:0 }
+#item-viewer .royal-traits-grid[data-list=true] { grid-template-columns:1fr }
+#item-viewer [data-list=true] .royal-trait-card { display:flex; justify-content:space-between; gap:8px }
+#item-viewer :is(.trait-switch,.event-filters button) { border:1px solid var(--rule); background:var(--paper); color:var(--ink); padding:7px 12px; border-radius:22px; margin:0 6px 10px 0; cursor:pointer }
+#item-viewer .event-filters [aria-pressed=true] { border-color:var(--accent) }
+#item-viewer .royal-listing-overlay { align-items:flex-end; padding:0 }
+#item-viewer .royal-listing-modal { width:100%; max-width:none; max-height:90dvh; border-radius:16px 16px 0 0; padding-inline:max(0px,calc((100% - 1000px)/2)) }
+#item-viewer .royal-listing-nft-image { background-size:contain; background-repeat:no-repeat }
+@media(max-width:850px), (max-height:480px) {
+  #item-viewer .royal-nft-stage { inset:0; border:0; border-radius:0; overflow-y:auto; display:block; padding-bottom:env(safe-area-inset-bottom) }
+  #item-viewer .royal-nft-nav { position:sticky; top:0; padding:6px; gap:4px; flex-wrap:wrap }
+  #item-viewer .royal-nft-gallery-nav { flex:1; gap:4px }
+  #item-viewer .royal-nft-nav-actions { display:flex; width:auto; gap:3px }
+  #item-viewer .royal-nft-thumbnails { max-width:none }
+  #item-viewer .royal-nft-nav-actions .nft-share-menu { left:auto; right:0 }
+  #item-viewer .royal-nft-split { display:block; height:auto; overflow:visible }
+  #item-viewer .royal-nft-split .royal-nft-media { padding:12px; border:0 }
+  #item-viewer .royal-nft-split .royal-nft-art { max-height:54dvh; flex:none }
+  #item-viewer .royal-nft-info-scroll { overflow:visible; padding:14px }
+  #item-viewer .royal-nft-info-scroll .royal-nft-tabs { position:static }
+  #item-viewer .royal-traits-grid { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  #item-viewer .royal-market-stat strong { font-size:12px }
+}
