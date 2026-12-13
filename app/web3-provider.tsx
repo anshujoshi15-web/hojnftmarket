@@ -7,7 +7,7 @@ import { useState, type ReactNode } from "react";
 import { fallback, http, WagmiProvider } from "wagmi";
 import { useAuraTheme } from "./theme";
 import { defineChain } from "viem";
-import { apeChain, base, cronos, mainnet, polygon, zora } from "viem/chains";
+import { apeChain, base, bsc, cronos, mainnet, polygon, zora } from "viem/chains";
 
 export const shibarium = defineChain({
   id: 109,
@@ -36,7 +36,7 @@ export const arc = defineChain({
 // Reown / WalletConnect project ID. Deployments may override this public ID with
 // NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID without changing the application code.
 const walletConnectProjectId = process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID?.trim() || "759ee2e1089dc44422eeb690e541d43e";
-export const supportedChains = [shibarium, mainnet, polygon, base, cronos, robinhood, zora, apeChain, arc] as const;
+export const supportedChains = [shibarium, mainnet, polygon, base, cronos, bsc, robinhood, zora, apeChain, arc] as const;
 const transport = {
   [shibarium.id]: http(shibarium.rpcUrls.default.http[0]),
   [mainnet.id]: http(),
@@ -50,6 +50,10 @@ const transport = {
     http("https://mainnet.base.org",{timeout:12_000,retryCount:1}),
   ]),
   [cronos.id]: http(cronos.rpcUrls.default.http[0]),
+  [bsc.id]: fallback([
+    http("https://bsc-rpc.publicnode.com",{timeout:12_000,retryCount:1}),
+    http("https://bsc-dataseed.bnbchain.org",{timeout:12_000,retryCount:1}),
+  ]),
   [robinhood.id]: http(robinhood.rpcUrls.default.http[0]),
   [zora.id]: http(zora.rpcUrls.default.http[0]),
   [apeChain.id]: http(apeChain.rpcUrls.default.http[0]),

@@ -19,7 +19,8 @@ const oldMarkets:Partial<Record<MarketplaceChainId,Address>>={
   8453:"0x50489Fdc2352917595359667b34b384b33184b91",
 };
 
-export function ProfileListingFlow({chainId,collection,items,onRemove,onClear}:Props){
+export function ProfileListingFlow({chainId,collection:rawCollection,items,onRemove,onClear}:Props){
+  const collection=rawCollection.trim().toLowerCase();
   const chain=marketplaceChains[chainId];
   const {address}=useAccount();
   const client=usePublicClient({chainId});
@@ -67,7 +68,10 @@ export function ProfileListingFlow({chainId,collection,items,onRemove,onClear}:P
     if(client&&address)void loadListingMarketplace(chainId).then(market=>client.readContract({address:collection as Address,abi:erc721Abi,functionName:"isApprovedForAll",args:[address,market]})).then(value=>setApprovalNeeded(!value)).catch(()=>setApprovalNeeded(null));
   }
   async function submit(){
-    if(!address||!client||!isAddress(collection)||!total){setError("Connect your wallet and enter valid prices before listing.");return;}
+    if(!address){setError("Reconnect the wallet that owns these NFTs before listing.");return;}
+    if(!client){setError(`Could not connect to ${chain.name}. Reload the page and try again.`);return;}
+    if(!isAddress(collection)){setError("Invalid collection address. Refresh your holdings and select the NFTs again.");return;}
+    if(!total){setStep("prices");setError("Enter a positive price for every selected NFT, up to 18 decimal places.");return;}
     const tokenIds=items.map(item=>BigInt(item.tokenId));
     const amounts=items.map(item=>parseNativeAmount(prices[item.tokenId]));
     setError("");
