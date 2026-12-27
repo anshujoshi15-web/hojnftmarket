@@ -115,3 +115,9 @@ On Vercel, `npm run build` creates the standard `.next` output. A persistent dat
 - Exercise ERC-721 and ERC-1155 list, buy, offer, cancel, royalty, and withdrawal flows with small values on each target chain.
 - Set matching address and deployment-block overrides in production, keep legacy-contract withdrawal access, and wait for the indexer to catch up.
 - Rebuild, deploy, and check the live app's `/api/indexer?chainId=8453` response.
+
+### Wallet profile images
+
+The profile API uses the marketplace database (Turso on Vercel, DB on D1, SQLite locally). Configure TURSO_DATABASE_URL and TURSO_AUTH_TOKEN on every Vercel deployment. The database user needs permission to create and update profile_images. Without shared storage the editor labels saves as device-only.
+
+On the device with existing images, open Edit profile and save once to publish. Images are public by wallet address. Saving or resetting requires a signed message from that wallet. No blockchain transaction is submitted. Reconnecting or focusing the profile refreshes the shared copy.

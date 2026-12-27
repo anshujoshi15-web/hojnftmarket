@@ -1,5 +1,7 @@
 "use client";
 
+import { useSignMessage } from "wagmi";
+import { maxProfileBytes, profileMessage } from "@/lib/profile-images";
 import { Pencil, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Address } from "viem";
@@ -34,18 +36,81 @@ export function ProfileImages({ address, children }: {
   const dialog = useRef<HTMLDialogElement>(null);
   const [editing, setEditing] = useState(false);
 
+  const { signMessageAsync } = useSignMessage();
+  const [revision, setRevision] = useState<number>();
+  const [offline, setOffline] = useState(false);
+  const [notice, setNotice] = useState("");
+
   useEffect(() => {
-    try {
-      const stored = JSON.parse(localStorage.getItem(key) || "{}");
-      const next: Pictures = {};
-      for (const slot of slots) {
-        if (typeof stored?.[slot] === "string" && stored[slot].startsWith("data:image/webp;base64,")) {
-          next[slot] = stored[slot];
+    if (editing) return;
+    let request: AbortController | undefined;
+    async function refresh() {
+      request?.abort();
+      const controller = request = new AbortController();
+      let responseLoaded = false;
+      try {
+        const response = await fetch("/api/profile-images?wallet=" + address, {
+          cache: "no-store", signal: controller.signal,
+        });
+        if (!response.ok) throw new Error();
+        const data = await response.json() as {revision:number; images:Pictures};
+        if (controller.signal.aborted) return;
+        responseLoaded = true;
+        setOffline(false);
+        setNotice("");
+        setRevision(data.revision);
+        if (data.revision) {
+          setPictures(data.images);
+          try { localStorage.setItem(key, JSON.stringify(data.images)); } catch { /* Optional offline copy. */ }
+          return;
         }
+      } catch {
+        if (controller.signal.aborted) return;
+        setOffline(true);
+        setNotice("Sync unavailable. Showing the last saved images on this device.");
+        if (revision !== undefined) return;
       }
+      try {
+        const local = JSON.parse(localStorage.getItem(key) || "{}");
+        const next: Pictures = {};
+        for (const slot of slots) {
+          if (typeof local?.[slot] === "string" && local[slot].startsWith("data:image/webp;base64,")) next[slot] = local[slot];
+        }
+        setPictures(next);
+        if (responseLoaded && (next.avatar || next.cover)) setNotice("Device only. Edit and save to sync these images.");
+      } catch { /* Private browsing may disable storage. */ }
+    }
+    void refresh();
+    window.addEventListener("focus", refresh);
+    return () => { request?.abort(); window.removeEventListener("focus", refresh); };
+  }, [key, address, editing, revision]);
+
+  async function publish(next: Pictures) {
+    if (JSON.stringify(next).length > maxProfileBytes) throw new Error("Choose a smaller or less detailed image.");
+    if (offline) {
+      localStorage.setItem(key, JSON.stringify(next));
       setPictures(next);
-    } catch { setPictures({}); }
-  }, [key]);
+      dialog.current?.close();
+      return;
+    }
+    if (revision === undefined) throw new Error("Sync unavailable. Close the editor and retry.");
+    const expires = Date.now() + 300000;
+    const message = profileMessage(location.origin, address, revision, expires, next);
+    const signature = await signMessageAsync({account:address, message}).catch(() => {
+      throw new Error("Signature not completed. Your changes are still here.");
+    });
+    const response = await fetch("/api/profile-images", {
+      method: "POST", headers: {"Content-Type":"application/json"},
+      body: JSON.stringify({wallet:address, images:next, revision, expires, signature}),
+    });
+    const data = await response.json() as {revision:number; error?:string};
+    if (!response.ok) throw new Error(data.error || "Could not sync. Try again.");
+    try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* Shared save succeeded. */ }
+    setPictures(next);
+    setRevision(data.revision);
+    setNotice("");
+    dialog.current?.close();
+  }
 
   return <>
     <div className={`aura-profile-cover ${styles.banner}`} style={pictures.cover ? { height: "auto", aspectRatio: "3 / 1" } : undefined}>
@@ -56,19 +121,16 @@ export function ProfileImages({ address, children }: {
       }}><Pencil size={15}/> Edit profile</button>
     </div>
     {children(pictures.avatar)}
+    {notice && <p role="status">{notice}</p>}
     <dialog ref={dialog} className={styles.dialog} aria-labelledby="profile-edit-title" onClose={() => setEditing(false)}>
-      {editing && <Editor pictures={pictures} close={() => dialog.current?.close()} save={next => {
-        if (next.avatar || next.cover) localStorage.setItem(key, JSON.stringify(next));
-        else localStorage.removeItem(key);
-        setPictures(next);
-        dialog.current?.close();
-      }}/>}
+      {editing && <Editor offline={offline} pictures={pictures} close={() => dialog.current?.close()} save={publish}/>}
     </dialog>
   </>;
 }
 
-function Editor({ pictures, close, save }: {
-  pictures: Pictures; close: () => void; save: (next: Pictures) => void;
+function Editor({ pictures, close, save, offline }: {
+  offline: boolean;
+  pictures: Pictures; close: () => void; save: (next: Pictures) => Promise<void>;
 }) {
   const [draft, setDraft] = useState(pictures);
   const [crops, setCrops] = useState<Partial<Record<Slot, Crop>>>({});
@@ -104,7 +166,9 @@ function Editor({ pictures, close, save }: {
     }
   }
 
-  function submit() {
+  async function submit() {
+    setBusy(true);
+    setError("");
     try {
       const next = { ...draft };
       for (const slot of slots) {
@@ -113,10 +177,13 @@ function Editor({ pictures, close, save }: {
         const canvas = canvases.current[slot]!;
         draw(canvas, crop);
         next[slot] = canvas.toDataURL("image/webp", 0.9);
+        if (!next[slot]?.startsWith("data:image/webp;")) throw new Error("Use a browser with WebP export support.");
       }
-      save(next);
-    } catch {
-      setError("Could not save these images. Check your browser’s site storage and try again.");
+      await save(next);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not sync images.");
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -124,7 +191,7 @@ function Editor({ pictures, close, save }: {
     <header><h2 id="profile-edit-title">Edit profile</h2>
       <button type="button" aria-label="Close editor" onClick={close}><X size={18}/></button>
     </header>
-    <p>Saved for this wallet in this browser only. JPG, PNG or WebP up to 10 MB each.</p>
+    <p>{offline ? "Sync unavailable. Local changes may be replaced when your shared profile reconnects." : "Sign a free wallet message to publish these images publicly across devices."} JPG, PNG or WebP up to 10 MB each.</p>
     {slots.map(slot => {
       const { title, width, height } = sizes[slot];
       const crop = crops[slot];
@@ -161,7 +228,7 @@ function Editor({ pictures, close, save }: {
     {error && <p role="alert">{error}</p>}
     <div className={styles.footer}>
       <button type="button" onClick={close}>Cancel</button>
-      <button className={styles.save} type="button" disabled={busy} onClick={submit}>{busy ? "Loading…" : "Save changes"}</button>
+      <button className={styles.save} type="button" disabled={busy} onClick={submit}>{busy ? "Please wait…" : offline ? "Save on this device" : "Save changes"}</button>
     </div>
   </>;
 }

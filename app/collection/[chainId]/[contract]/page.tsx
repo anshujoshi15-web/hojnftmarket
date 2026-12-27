@@ -1,5 +1,8 @@
 "use client";
 
+import { useAccount } from "wagmi";
+import { collectionHistory, collectionOrder, collectionSorts, type History } from "@/lib/collection-sort";
+import type { IndexedOffer } from "@/lib/marketplace-abi";
 import { isShibMagazine, shibMagazine } from "@/lib/shib-magazine";
 import { nftDisplayName } from "@/lib/nft-display-name";
 import { CollectionContractStatus } from "@/app/components/collection-contract-status";
@@ -57,6 +60,7 @@ type IndexedActivity = {
 };
 
 type IndexerResponse = {
+  offers?: IndexedOffer[];
   listings: IndexedListing[];
   activity: IndexedActivity[];
   collections?: Array<{ nftAddress: string; floorPrice: string; listingCount: number }>;
@@ -111,6 +115,10 @@ export default function CollectionPage({ params }: { params: Promise<{ chainId: 
   const [activeTab, setActiveTab] = useState<string>("items");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [sortBy, setSortBy] = useState<string>("recent");
+  const { address: wallet } = useAccount();
+  const [offers,setOffers] = useState<IndexedOffer[]>([]);
+  const [history,setHistory] = useState<History>({});
+  const [readingHistory,setReadingHistory] = useState(false);
   const [priceFilter, setPriceFilter] = useState("all");
   const [priceHistory, setPriceHistory] = useState<Array<{ date: string; price: string; event: string }>>([]);
   const [traitDistribution, setTraitDistribution] = useState<Array<{ traitType: string; value: string; count: number; percentage: number }>>([]);
@@ -222,6 +230,7 @@ export default function CollectionPage({ params }: { params: Promise<{ chainId: 
           console.log(`Found ${collectionListings.length} listings and ${collectionActivity.length} activity events`);
 
           setActivity(collectionActivity);
+          setOffers(available.flatMap(data=>data.offers ?? []).filter(o=>o.nftAddress.toLowerCase()===contract.toLowerCase()));
 
           // Calculate collection stats
           setFloorComplete(Boolean(indexerData.sync?.caughtUp && !indexerData.syncError));
@@ -348,6 +357,20 @@ export default function CollectionPage({ params }: { params: Promise<{ chainId: 
     loadCollectionData();
   }, [params]);
 
+  const needsHistory = ["created","oldest","transfer"].includes(sortBy);
+  useEffect(() => {
+    setHistory({});
+    setReadingHistory(false);
+    if (!needsHistory || !collectionChainId || !contractAddress) return;
+    const controller = new AbortController();
+    setReadingHistory(true);
+    void collectionHistory(getMarketplaceChain(collectionChainId).explorerApiUrl,contractAddress,controller.signal)
+      .then(records => { if (!controller.signal.aborted) setHistory(records); })
+      .catch(() => {})
+      .finally(() => { if (!controller.signal.aborted) setReadingHistory(false); });
+    return () => controller.abort();
+  },[needsHistory,collectionChainId,contractAddress]);
+  const order = collectionOrder(nfts,activity,offers,history,sortBy);
   const sortedNfts = nfts.filter(({listing}) => {
     const price = BigInt(listing.price);
     if (priceFilter === "low") return price < 100_000_000_000_000_000n;
@@ -357,21 +380,15 @@ export default function CollectionPage({ params }: { params: Promise<{ chainId: 
   }).filter((nft) => {
     if (searchQuery) {
       const query = searchQuery.toLowerCase();
-      return (nft.name?.toLowerCase().includes(query) || nft.listing.tokenId.includes(query));
+      return (nft.name?.toLowerCase().includes(query) || nft.listing.tokenId.includes(query) || nft.traits?.some(t => (t.type+" "+t.value).toLowerCase().includes(query)));
     }
     return true;
   }).filter(({listing}) => {
+    if (statusFilter === "owned") return Boolean(wallet && listing.seller.toLowerCase() === wallet.toLowerCase());
     if (statusFilter === "listed") return BigInt(listing.price) > 0n;
     if (statusFilter === "not_listed") return BigInt(listing.price) === 0n;
     return true;
-  }).sort((a, b) => {
-    if (sortBy === "price") {
-      return BigInt(a.listing.price) < BigInt(b.listing.price) ? -1 : BigInt(a.listing.price) > BigInt(b.listing.price) ? 1 : 0;
-    } else if (sortBy === "price_desc") {
-      return BigInt(a.listing.price) > BigInt(b.listing.price) ? -1 : BigInt(a.listing.price) < BigInt(b.listing.price) ? 1 : 0;
-    }
-    return b.listing.updatedBlock - a.listing.updatedBlock;
-  });
+  }).sort(order.compare);
 
   return (
     <main className="royal-collection-page">
@@ -548,9 +565,7 @@ export default function CollectionPage({ params }: { params: Promise<{ chainId: 
                 </div>
                 <div className="royal-toolbar-actions">
                   <select className="royal-sort-select" aria-label="Sort collection items" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
-                    <option value="recent">Recently Listed</option>
-                    <option value="price">Price: Low to High</option>
-                    <option value="price_desc">Price: High to Low</option>
+                    {Object.entries(collectionSorts).map(([value,label]) => <option key={value} value={value}>{label}</option>)}
                   </select>
                   <div className="royal-view-toggle" role="group" aria-label="Item layout">
                     <button type="button" aria-label="Grid view" aria-pressed={viewMode === "grid"} className={viewMode === "grid" ? "active" : ""} onClick={() => setViewMode("grid")}>
@@ -569,6 +584,10 @@ export default function CollectionPage({ params }: { params: Promise<{ chainId: 
 
               {/* Item Count */}
               <div className="royal-item-count">
+                {readingHistory ? <small role="status">Loading explorer history…</small> : <>
+                  {["rare","common"].includes(sortBy) && <small>Rarity estimated from loaded traits.</small>}
+                  {order.missing > 0 && <small role="status">{order.missing === nfts.length ? "No ranking data available for this sort." : "Items with missing data appear last."}</small>}
+                </>}
                 <strong>{sortedNfts.length} {sortedNfts.length === 1 ? "listing" : "listings"}</strong>
               </div>
 
