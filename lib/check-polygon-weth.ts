@@ -15,12 +15,17 @@ export async function checkPolygonWeth(
     if (!response.ok) throw new Error("Polygon check failed");
     const data = await response.json();
     if (
+      !data ||
+      typeof data !== "object" ||
+      !("allowed" in data) ||
+      !("marketplaceAddress" in data) ||
+      typeof data.marketplaceAddress !== "string" ||
       typeof data.allowed !== "boolean" ||
       !data.marketplaceAddress ||
       (market && data.marketplaceAddress.toLowerCase() !== market.toLowerCase())
     )
       throw new Error("Invalid marketplace response");
-    return data.allowed as boolean;
+    return data.allowed;
   }
   if (market) return read(market).catch(fromServer);
   return fromServer().catch(async () =>

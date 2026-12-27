@@ -41,7 +41,15 @@ function fixture(t, status = "ready") {
     request: async ({ method, params }) => {
       requests.push({ method, params });
       if (method === "wallet_getCapabilities")
-        return { "0x89": { atomic: { status } } };
+        return status === "unfiltered" && params.length > 1
+          ? {}
+          : {
+              "0x89": {
+                atomic: {
+                  status: status === "unfiltered" ? "supported" : status,
+                },
+              },
+            };
       if (method === "wallet_sendCalls") return { id: "0x1234" };
       if (method === "wallet_getCallsStatus") return response;
       throw Error(method);
@@ -116,6 +124,15 @@ test("unverified receipt is checked again without a second submission", async (t
   assert.equal((await prepare()).hash, hash);
   assert.equal(
     requests.filter((x) => x.method === "wallet_sendCalls").length,
+    1,
+  );
+});
+
+test("wallet returning Polygon only in the all-chain response still batches", async (t) => {
+  const { prepare, requests } = fixture(t, "unfiltered");
+  assert.equal(await (await prepare()).submit(), hash);
+  assert.equal(
+    requests.filter((r) => r.method === "wallet_sendCalls").length,
     1,
   );
 });

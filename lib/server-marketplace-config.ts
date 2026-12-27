@@ -60,7 +60,8 @@ const ARC_V7_ADDRESS="0xD9883fDdf57Ca58f775Bdab96C0e7c3F1c918af3";
 const ARC_V7_DEPLOY_BLOCK="22840359";
 export const POLYGON_ARCHIVE_RPC = "https://polygon.gateway.tenderly.co";
 const POLYGON_V7_ADDRESS="0x3C626ff68e9a69526117B22D288ab71bdA2B377a";
-const POLYGON_V7_DEPLOY_BLOCK="94475428";
+const POLYGON_V8_ADDRESS="0x77eD6097BF531c6ec3759Bd915858D5854057828";
+const POLYGON_V8_DEPLOY_BLOCK="94642898";
 const ZORA_V7_ADDRESS="0x74cE4e02E754DAdc3BA27CB4f8678538F0833eab";
 const ZORA_V7_DEPLOY_BLOCK="51861519";
 
@@ -103,7 +104,7 @@ export function chainConfig(runtime: RuntimeEnv, chainId: MarketplaceChainId) {
   }
   if (chainId === 137) {
     const configuredAddress=runtime.POLYGON_MARKETPLACE_ADDRESS;
-    const address=!configuredAddress||configuredAddress.toLowerCase()===POLYGON_V7_ADDRESS.toLowerCase()?chain.marketplaceAddress:configuredAddress;
+    const address=!configuredAddress||[POLYGON_V7_ADDRESS,POLYGON_V8_ADDRESS].some(old=>old.toLowerCase()===configuredAddress.toLowerCase())?chain.marketplaceAddress:configuredAddress;
     const deployBlock=address.toLowerCase()===chain.marketplaceAddress.toLowerCase()?String(chain.marketplaceDeployBlock):runtime.POLYGON_MARKETPLACE_DEPLOY_BLOCK??String(chain.marketplaceDeployBlock);
     return {fallbackRpcUrl,chain,address,deployBlock,rpcUrl:runtime.POLYGON_RPC_URL&&runtime.POLYGON_RPC_URL!==chain.rpcUrl?runtime.POLYGON_RPC_URL:POLYGON_ARCHIVE_RPC};
   }
@@ -146,9 +147,15 @@ export function chainConfig(runtime: RuntimeEnv, chainId: MarketplaceChainId) {
 
 export function legacyChainConfig(runtime:RuntimeEnv,chainId:MarketplaceChainId){
   const current=chainConfig(runtime,chainId);
+  if (chainId === 137 && current.address.toLowerCase() === current.chain.marketplaceAddress.toLowerCase()) {
+    const legacy = runtime.POLYGON_LEGACY_MARKETPLACE_ADDRESS;
+    if (!legacy || [POLYGON_V7_ADDRESS, POLYGON_V8_ADDRESS].some(old => old.toLowerCase() === legacy.toLowerCase())) {
+      return {...current, address: POLYGON_V8_ADDRESS, deployBlock: POLYGON_V8_DEPLOY_BLOCK};
+    }
+  }
   const prefix=current.chain.slug.toUpperCase();
   const values=runtime as Record<string,unknown>;
-  const old=chainId===109?[SHIBARIUM_V7_ADDRESS,SHIBARIUM_V7_DEPLOY_BLOCK]:chainId===8453?[BASE_V7_ADDRESS,BASE_V7_DEPLOY_BLOCK]:chainId===25?[CRONOS_V7_ADDRESS,CRONOS_V7_DEPLOY_BLOCK]:chainId===5042?[ARC_V7_ADDRESS,ARC_V7_DEPLOY_BLOCK]:chainId===137?[POLYGON_V7_ADDRESS,POLYGON_V7_DEPLOY_BLOCK]:chainId===7777777?[ZORA_V7_ADDRESS,ZORA_V7_DEPLOY_BLOCK]:[current.chain.marketplaceAddress,String(current.chain.marketplaceDeployBlock)];
+  const old=chainId===109?[SHIBARIUM_V7_ADDRESS,SHIBARIUM_V7_DEPLOY_BLOCK]:chainId===8453?[BASE_V7_ADDRESS,BASE_V7_DEPLOY_BLOCK]:chainId===25?[CRONOS_V7_ADDRESS,CRONOS_V7_DEPLOY_BLOCK]:chainId===5042?[ARC_V7_ADDRESS,ARC_V7_DEPLOY_BLOCK]:chainId===137?[POLYGON_V8_ADDRESS,POLYGON_V8_DEPLOY_BLOCK]:chainId===7777777?[ZORA_V7_ADDRESS,ZORA_V7_DEPLOY_BLOCK]:[current.chain.marketplaceAddress,String(current.chain.marketplaceDeployBlock)];
   const address=String(values[`${prefix}_LEGACY_MARKETPLACE_ADDRESS`]??old[0]);
   const deployBlock=String(values[`${prefix}_LEGACY_MARKETPLACE_DEPLOY_BLOCK`]??old[1]);
   if(!isAddress(address,{strict:false})||address.toLowerCase()===current.address.toLowerCase()||!/^\d+$/.test(deployBlock))return null;

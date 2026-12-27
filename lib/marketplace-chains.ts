@@ -60,8 +60,8 @@ export const marketplaceChains = {
     explorerApiUrl: "https://polygon.blockscout.com/api/v2",
     rpcUrl: "https://polygon-bor-rpc.publicnode.com",
     confirmations: 128,
-    marketplaceAddress: "0x77eD6097BF531c6ec3759Bd915858D5854057828",
-    marketplaceDeployBlock: 94642898,
+    marketplaceAddress: "0xCF14F423F89131489790758A564a071C4DEe2d33",
+    marketplaceDeployBlock: 99791855,
     marketplaceStatus: "live",
   },
   5042: {

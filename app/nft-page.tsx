@@ -102,7 +102,7 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
   const{data:directListing,refetch:refetchListing,isLoading:listingLoading,dataUpdatedAt:listingCheckedAt,isError:listingReadFailed}=useReadContract({address:marketplaceAddress,abi:marketplaceAbi,functionName:"getListing",args:[nftAddress,parsedTokenId],chainId:marketChainId,query:{enabled:valid&&marketplaceLive&&marketplaceAddress!==zeroAddress&&erc721Candidate,refetchInterval:MARKETPLACE_REFRESH_INTERVAL}});
   const{data:marketVersion}=useReadContract({address:marketplaceAddress,abi:marketplaceAbi,functionName:"marketplaceVersion",chainId:marketChainId,query:{enabled:valid&&marketplaceLive&&marketplaceAddress!==zeroAddress}});
 
-  const polygonTokenMarket = valid && marketChainId === 137 && !legacy && erc721Candidate && (marketVersion ?? 0n) >= 6n;
+  const polygonTokenMarket = valid && marketChainId === 137 && erc721Candidate && (marketVersion ?? 0n) >= 6n;
   const { data: wethAllowed } = useReadContract({
     address: marketplaceAddress, abi: marketplaceAbi, functionName: "allowedPaymentTokens", args: [polygonWeth],
     chainId: marketChainId, query: { enabled: polygonTokenMarket },
@@ -319,7 +319,7 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
         if (current.price > 0n && current.seller.toLowerCase() === address.toLowerCase()) throw new Error("Cancel your existing token-priced listing before creating another.");
       }
       if (payment === "weth") {
-        if (!polygonTokenMarket || editingPrice || !await publicClient.readContract({
+        if (legacy || !polygonTokenMarket || editingPrice || !await publicClient.readContract({
           address: marketplaceAddress, abi: marketplaceAbi, functionName: "allowedPaymentTokens", args: [polygonWeth],
         })) throw new Error("WETH listings are unavailable on this marketplace.");
         const state = await inspectListing(publicClient, marketplaceAddress, nftAddress, parsedTokenId, address);
@@ -636,7 +636,7 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
             {floorDifference!==null&&floorDifference<0&&<p className="listing-below-floor-alert" role="alert">Your price is below the {completeFloor?"current marketplace floor":"lowest listing currently observed"} of {collectionFloor} {chain.currency}. Review it before listing.</p>}
             {payment==="native"&&indexer&&!completeFloor&&collectionFloorWei!==null&&<p className="royal-listing-note">The indexer has not verified the full listing history on {chain.name}; this is the lowest listing currently observed.</p>}
             <div className="royal-pricing-options">
-              {!editingPrice && wethAllowed === true && polygonTokenMarket && <div className="royal-pricing-option">
+              {!legacy && !editingPrice && wethAllowed === true && polygonTokenMarket && <div className="royal-pricing-option">
                 <label htmlFor="listing-payment-currency">Payment currency</label>
                 <select id="listing-payment-currency" className="royal-price-input" value={payment} disabled={listPending} onChange={event => {
                   setPayment(event.target.value === "weth" ? "weth" : "native");

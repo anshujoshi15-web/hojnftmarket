@@ -72,10 +72,14 @@ export async function prepareWethBatch(
     account,
     chainId: 137,
   }).catch(() => undefined);
-  const status = capabilities?.atomic?.status;
+  // Some connectors only return capabilities when asked for all chains.
+  const status =
+    capabilities?.atomic?.status ??
+    (await getCapabilities(wallet, { account }).catch(() => undefined))?.[137]
+      ?.atomic?.status;
   if (status !== "ready" && status !== "supported")
     throw new Error(
-      "This wallet cannot confirm atomic batching on Polygon. Use a compatible wallet or choose POL. No individual listings were sent.",
+      "This Polygon marketplace requires wallet support for atomic batching. Select one WETH listing or switch to POL for the batch. No listings were sent.",
     );
   return {
     submit: async () => {

@@ -38,7 +38,7 @@ contract HOJNFTMarketplaceV6 is HOJNFTMarketplace {
         emit PaymentTokenAllowed(paymentToken, allowed);
     }
 
-    function listTokenItem(address nftAddress, uint256 tokenId, address paymentToken, uint256 price) external {
+    function listTokenItem(address nftAddress, uint256 tokenId, address paymentToken, uint256 price) public {
         if (!allowedPaymentTokens[paymentToken]) revert PaymentTokenNotAllowed();
         if (price == 0) revert PriceMustBeAboveZero();
         IERC721 nft = IERC721(nftAddress);

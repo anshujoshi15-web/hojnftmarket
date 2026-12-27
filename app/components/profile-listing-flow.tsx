@@ -264,7 +264,7 @@ export function ProfileListingFlow({
       )
         throw new Error("Select unique NFTs from one collection.");
       const batch =
-        weth && tokenIds.length > 1
+        weth && tokenIds.length > 1 && version < 9n
           ? await prepareWethBatch(
               config,
               address,
@@ -361,6 +361,19 @@ export function ProfileListingFlow({
           throw new Error(
             "Collection approval was not confirmed. Please try again.",
           );
+      }
+      if (weth && tokenIds.length > 1 && version >= 9n) {
+        const receipt = await send(
+          {
+            address: market,
+            abi: marketplaceAbi,
+            functionName: "batchListTokenItems",
+            args: [collection as Address, tokenIds, polygonWeth, amounts],
+          },
+          "List selected NFTs in WETH",
+        );
+        setReceipts([receipt.transactionHash]);
+        return;
       }
       if (batch?.submit) {
         await Promise.all(
@@ -531,7 +544,7 @@ export function ProfileListingFlow({
                           : !wethAllowed
                             ? "This marketplace has disabled WETH. "
                             : weth
-                              ? "One listing transaction. Multiple NFTs require a wallet with atomic batching on Polygon."
+                              ? "One listing transaction per collection. Gas is paid in POL."
                               : "Changing currency clears all prices."}
                       {(wethAllowed === "error" || wethAllowed === false) && (
                         <button

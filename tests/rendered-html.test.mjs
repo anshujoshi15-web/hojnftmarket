@@ -12,8 +12,8 @@ test("configured chains resolve independently with the correct native currencies
   assert.equal(base.deployBlock,"51875993");
   assert.equal(base.rpcUrl,"https://base-rpc.publicnode.com");
   assert.equal(polygon.chain.marketplaceStatus,"live");
-  assert.equal(chainConfig({},137).address,"0x77eD6097BF531c6ec3759Bd915858D5854057828");
-  assert.equal(chainConfig({},137).deployBlock,"94642898");
+  assert.equal(chainConfig({},137).address,"0xCF14F423F89131489790758A564a071C4DEe2d33");
+  assert.equal(chainConfig({},137).deployBlock,"99791855");
   const cronos=chainConfig({},25);
   assert.equal(cronos.chain.currency,"CRO");
   assert.equal(cronos.address,"0x455DaD76334a67660D61bb319d8CfF1010e33049");
@@ -40,6 +40,19 @@ test("configured chains resolve independently with the correct native currencies
   assert.equal(apechain.address,"0x03fE1DD040556aAa58D2DeEdb7896142257A21C9");
   assert.equal(apechain.deployBlock,"56111461");
 });
+test("Polygon moves existing V8 settings to V9 and keeps V8 listings accessible",async()=>{
+  const {chainConfig,legacyChainConfig}=await loadModule("lib/server-marketplace-config.ts");
+  const env={
+    POLYGON_MARKETPLACE_ADDRESS:"0x77eD6097BF531c6ec3759Bd915858D5854057828",
+    POLYGON_MARKETPLACE_DEPLOY_BLOCK:"94642898",
+    POLYGON_LEGACY_MARKETPLACE_ADDRESS:"0x3C626ff68e9a69526117B22D288ab71bdA2B377a",
+    POLYGON_LEGACY_MARKETPLACE_DEPLOY_BLOCK:"94475428",
+  };
+  assert.equal(chainConfig(env,137).address,"0xCF14F423F89131489790758A564a071C4DEe2d33");
+  assert.equal(chainConfig(env,137).deployBlock,"99791855");
+  assert.equal(legacyChainConfig(env,137)?.address,env.POLYGON_MARKETPLACE_ADDRESS);
+  assert.equal(legacyChainConfig(env,137)?.deployBlock,env.POLYGON_MARKETPLACE_DEPLOY_BLOCK);
+});
 test("V8 configuration retains the earlier marketplace address and block",async()=>{
   const {chainConfig,legacyChainConfig}=await loadModule("lib/server-marketplace-config.ts");
   const next="0x1111111111111111111111111111111111111111";
@@ -50,8 +63,8 @@ test("V8 configuration retains the earlier marketplace address and block",async(
     assert.equal(legacyChainConfig(stale,chainId)?.address,previous);
     assert.equal(legacyChainConfig(stale,chainId)?.deployBlock,previousBlock);
   }
-  assert.equal(legacyChainConfig({},137)?.address,"0x3C626ff68e9a69526117B22D288ab71bdA2B377a");
-  assert.equal(legacyChainConfig({},137)?.deployBlock,"94475428");
+  assert.equal(legacyChainConfig({},137)?.address,"0x77eD6097BF531c6ec3759Bd915858D5854057828");
+  assert.equal(legacyChainConfig({},137)?.deployBlock,"94642898");
   assert.equal(legacyChainConfig({},7777777)?.address,"0x74cE4e02E754DAdc3BA27CB4f8678538F0833eab");
   assert.equal(legacyChainConfig({},7777777)?.deployBlock,"51861519");
   assert.equal(legacyChainConfig({},8453)?.address,"0x50489Fdc2352917595359667b34b384b33184b91");

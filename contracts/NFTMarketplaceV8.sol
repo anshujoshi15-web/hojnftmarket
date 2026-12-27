@@ -11,7 +11,7 @@ contract HOJNFTMarketplaceV8 is HOJNFTMarketplaceV7 {
 
     constructor(address treasury) HOJNFTMarketplaceV7(treasury) {}
 
-    function marketplaceVersion() external pure override returns (uint256) { return 8; }
+    function marketplaceVersion() external pure virtual override returns (uint256) { return 8; }
 
     function batchList(address nftAddress, uint256[] calldata tokenIds, uint256[] calldata prices) external {
         if (tokenIds.length == 0) revert EmptyBatch();

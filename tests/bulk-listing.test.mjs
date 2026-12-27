@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {createRequire} from "node:module";
 import solc from "solc";
-import {createPublicClient,createWalletClient,custom,parseEther,decodeEventLog} from "viem";
+import {createPublicClient,createWalletClient,custom,parseEther,getAddress,decodeEventLog} from "viem";
 
 const require=createRequire(import.meta.url);
 let ganache;
 try{ganache=require("ganache");}catch{ganache=require("../work/evm-runtime/node_modules/ganache");}
-const files=["NFTMarketplace.sol","NFTMarketplaceV4.sol","NFTMarketplaceV5.sol","NFTMarketplaceV6.sol","NFTMarketplaceV7.sol","NFTMarketplaceV8.sol"];
+const files=["NFTMarketplace.sol","NFTMarketplaceV4.sol","NFTMarketplaceV5.sol","NFTMarketplaceV6.sol","NFTMarketplaceV7.sol","NFTMarketplaceV8.sol","NFTMarketplaceV9.sol"];
 const sources=Object.fromEntries(files.map(name=>[name,{content:readFileSync(`contracts/${name}`,"utf8")} ]));
 sources["TestNFT.sol"]={content:`// SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
@@ -92,5 +92,40 @@ test("V8 lists several ERC-1155 editions with one approval and separate listing 
     assert.notEqual(first.transactionHash,second.transactionHash);
     assert.deepEqual(await client.readContract({address:market,abi:marketplace.abi,functionName:"getEditionListing",args:[collection,1n,seller]}),{quantity:4n,unitPrice:parseEther("0.1")});
     assert.deepEqual(await client.readContract({address:market,abi:marketplace.abi,functionName:"getEditionListing",args:[collection,2n,seller]}),{quantity:2n,unitPrice:parseEther("0.2")});
+  }finally{await provider.disconnect();}
+});
+
+test("V9 batches approved token listings atomically with a regular Polygon account",async()=>{
+  const provider=ganache.provider({logging:{quiet:true},chain:{chainId:137,hardfork:"shanghai"}});
+  try {
+    const transport=custom(provider);
+    const client=createPublicClient({transport,pollingInterval:10});
+    const wallet=createWalletClient({transport});
+    const [seller,treasury]=await wallet.getAddresses();
+    const v9=output.contracts["NFTMarketplaceV9.sol"].HOJNFTMarketplaceV9;
+    const receipt=hash=>client.waitForTransactionReceipt({hash,pollingInterval:10});
+    const deploy=async(artifact,args=[])=>{
+      const r=await receipt(await wallet.deployContract({account:seller,chain:null,abi:artifact.abi,bytecode:"0x"+artifact.evm.bytecode.object,args,gas:10000000n}));
+      assert.equal(r.status,"success");
+      return r.contractAddress;
+    };
+    const market=await deploy(v9,[treasury]),collection=await deploy(nft),payment=await deploy(nft);
+    const write=async(address,abi,functionName,args,account=seller)=>receipt(await wallet.writeContract({address,abi,functionName,args,account,chain:null,gas:3000000n}));
+    const batch=(ids,prices)=>write(market,v9.abi,"batchListTokenItems",[collection,ids,payment,prices]);
+    const listing=id=>client.readContract({address:market,abi:v9.abi,functionName:"getTokenListing",args:[collection,id]});
+    for(const id of [1n,2n])await write(collection,nft.abi,"mint",[seller,id]);
+    assert.equal((await batch([1n,2n],[10n,20n])).status,"reverted");
+    await write(market,v9.abi,"setAllowedPaymentToken",[payment,true],treasury);
+    assert.equal((await batch([1n,2n],[10n,20n])).status,"reverted");
+    await write(collection,nft.abi,"setApprovalForAll",[market,true]);
+    for(const [ids,prices] of [[[],[]],[[1n],[10n,20n]],[[1n,2n],[10n,0n]],[[1n,3n],[10n,20n]]]){
+      assert.equal((await batch(ids,prices)).status,"reverted");
+      assert.equal((await listing(1n)).price,0n);
+    }
+    const result=await batch([1n,2n],[10n,20n]);
+    assert.equal(result.status,"success");
+    assert.equal(result.logs.length,2);
+    for(const log of result.logs)assert.equal(decodeEventLog({abi:v9.abi,...log}).eventName,"TokenItemListed");
+    for(const id of [1n,2n])assert.deepEqual(await listing(id),{seller,paymentToken:getAddress(payment),price:id*10n});
   }finally{await provider.disconnect();}
 });
