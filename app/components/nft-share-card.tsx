@@ -93,10 +93,11 @@ function render(card:Card, art:HTMLImageElement|null, crest:HTMLImageElement|nul
   c.strokeRect(22,22,1156,1156);
   c.strokeStyle="#b6905055";c.strokeRect(32,32,1136,1136);
   for(const x of [32,1168]) for(const y of [32,1168]) diamond(x,y,11);
-  if(crest)c.drawImage(crest,58,43,84,84);
-  text("A U R A",crest?152:68,82,225,42,true,gold,"left");
+  if(crest)c.drawImage(crest,544,37,112,99.4);
+  text(card.token,70,81,380,28,false,gold,"left");
+  if(!crest)text("AURA",600,82,175,38,true,gold);
   text(card.network.toUpperCase(),1130,81,380,28,false,gold,"right");
-  line(400,82,550,82);diamond(600,82,14);line(650,82,800,82);
+  line(465,82,525,82);diamond(465,82,7);line(675,82,735,82);diamond(735,82,7);
 
   if(art) {
     const scale=Math.min(1036/art.naturalWidth,706/art.naturalHeight);
@@ -110,10 +111,10 @@ function render(card:Card, art:HTMLImageElement|null, crest:HTMLImageElement|nul
       line(u,v,u-40*dx,v);line(u,v,u,v-40*dy);
     }
   } else {
-    if(crest)c.drawImage(crest,390,230,420,420);
+    if(crest)c.drawImage(crest,360,215,480,426);
     text(card.token,600,710,990,64,true,gold);
   }
-  text([card.collection,card.token].filter(Boolean).join("   ·   "),600,906,1040,30,false,gold);
+  text(card.collection || card.network,600,906,1040,30,false,gold);
   text(card.title,600,963,1040,59,true);
   c.strokeStyle="#bc995d75";c.lineWidth=2;
   line(80,1010,1120,1010);
@@ -160,7 +161,7 @@ function ShareDialog({card,close}:{card:Card;close:()=>void}) {
     setPreview(undefined);
     setStatus("");
     const timer=window.setTimeout(()=>setStatus("Artwork is taking longer than usual."),9000);
-    Promise.all([artwork(data).catch(()=>null),loadImage("/gallery/aura-mark.webp").catch(()=>null)])
+    Promise.all([artwork(data).catch(()=>null),loadImage("/aura-logo.svg").catch(()=>null)])
       .then(async ([art,crest])=>{
         if(!active)return;
         const blob=await render(data,art,crest);

@@ -667,8 +667,8 @@ body :is(main, .court-topbar) :is(input, select, textarea) {
 .spotlight-medallion::before {
   content: "";
   width: 76%;
-  aspect-ratio: 1.35;
-  background: url("/gallery/aura-mark.webp") center 33% / 100% auto no-repeat;
+  aspect-ratio: 800 / 710;
+  background: url("/aura-logo.svg") center / contain no-repeat;
 }
 .spotlight-panel::after {
   content: "";
