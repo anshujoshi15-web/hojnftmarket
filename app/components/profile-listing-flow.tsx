@@ -1,10 +1,12 @@
 "use client";
 
+import { prepareWethBatch } from "@/lib/polygon-weth-batch";
+import { announceMarketplaceUpdate } from "@/lib/marketplace-refresh";
 import { loadListingMarketplace } from "@/lib/prepare-listing";
 
 import { useEffect, useMemo, useState } from "react";
 import { erc721Abi, formatEther, isAddress, type Address } from "viem";
-import { useAccount, usePublicClient } from "wagmi";
+import { useAccount, useConfig, usePublicClient } from "wagmi";
 import {
   marketplaceAbi,
   polygonWeth,
@@ -51,6 +53,7 @@ export function ProfileListingFlow({
   const collection = rawCollection.trim().toLowerCase();
   const chain = marketplaceChains[chainId];
   const { address } = useAccount();
+  const config = useConfig();
   const client = usePublicClient({ chainId });
   const transaction = useMarketplaceTransaction(chainId);
   const [open, setOpen] = useState(false);
@@ -257,6 +260,22 @@ export function ProfileListingFlow({
         )
       )
         throw new Error("Select unique NFTs from one collection.");
+      const batch =
+        weth && tokenIds.length > 1
+          ? await prepareWethBatch(
+              config,
+              address,
+              market,
+              collection as Address,
+              tokenIds,
+              amounts,
+            )
+          : null;
+      if (batch?.hash) {
+        setReceipts([batch.hash]);
+        announceMarketplaceUpdate(chainId);
+        return;
+      }
       for (const tokenId of tokenIds) {
         const owner = await readErc721Owner(
           client,
@@ -340,25 +359,34 @@ export function ProfileListingFlow({
             "Collection approval was not confirmed. Please try again.",
           );
       }
-      if (weth) {
-        for (const [index, tokenId] of tokenIds.entries()) {
-          const receipt = await send(
-            {
+      if (batch?.submit) {
+        await Promise.all(
+          tokenIds.map((id, i) =>
+            client.simulateContract({
+              account: address,
               address: market,
               abi: marketplaceAbi,
               functionName: "listTokenItem",
-              args: [
-                collection as Address,
-                tokenId,
-                polygonWeth,
-                amounts[index],
-              ],
-            },
-            `List NFT ${index + 1} of ${tokenIds.length} in WETH`,
-          );
-          setReceipts((previous) => [...previous, receipt.transactionHash]);
-          if (index < tokenIds.length - 1) onRemove(items[index].tokenId);
-        }
+              args: [collection as Address, id, polygonWeth, amounts[i]],
+            }),
+          ),
+        );
+        const hash = await batch.submit();
+        setReceipts([hash]);
+        announceMarketplaceUpdate(chainId);
+        return;
+      }
+      if (weth) {
+        const receipt = await send(
+          {
+            address: market,
+            abi: marketplaceAbi,
+            functionName: "listTokenItem",
+            args: [collection as Address, tokenIds[0], polygonWeth, amounts[0]],
+          },
+          "List NFT in WETH",
+        );
+        setReceipts([receipt.transactionHash]);
         return;
       }
       const receipt = await send(
@@ -494,7 +522,7 @@ export function ProfileListingFlow({
                     </div>
                     <p>
                       {weth
-                        ? "One listing transaction per NFT. Gas is paid in POL."
+                        ? "One listing transaction. Multiple NFTs require a wallet with atomic batching on Polygon."
                         : wethAllowed === null
                           ? "Checking WETH availability…"
                           : !wethAllowed
@@ -611,11 +639,7 @@ export function ProfileListingFlow({
             {step === "prices" && error && <p role="alert">{error}</p>}
             {step === "review" && (
               <>
-                <p>
-                  {receipts.length
-                    ? `${receipts.length} confirmed. Only remaining NFTs are shown.`
-                    : "Check your prices and the wallet steps before confirming."}
-                </p>
+                <p>Check your prices and the wallet steps before confirming.</p>
                 <div className="profile-listing-rows">
                   {items.map((item) => (
                     <div
@@ -682,7 +706,7 @@ export function ProfileListingFlow({
                     ? "Collection approval is already in place."
                     : "If this collection is not yet approved for this marketplace, your wallet will ask for a separate one-time approval transaction."}{" "}
                   {weth
-                    ? `Confirm ${items.length} WETH listing transaction${items.length === 1 ? "" : "s"} (one per NFT). Gas is paid in POL. Confirmed listings remain active if you stop.`
+                    ? "Confirm one WETH listing transaction for the selection. Gas is paid in POL and varies with batch size."
                     : "The selection is listed in one transaction."}{" "}
                   Wallet gas fees are separate. Listings have no expiry date.
                 </p>
