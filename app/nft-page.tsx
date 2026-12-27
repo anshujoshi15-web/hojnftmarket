@@ -1,5 +1,7 @@
 "use client";
 
+import { NftShareCard } from "./components/nft-share-card";
+import { deadline, ExpiryField, ExpiryLabel } from "@/app/components/listing-expiry";
 import { nftDisplayName } from "@/lib/nft-display-name";
 import { browseOrigin } from "./components/browse-history";
 import { NftAirdrop } from "./components/nft-airdrop";
@@ -11,7 +13,7 @@ import { checkNftPurchase } from "@/lib/check-nft-purchase";
 
 import { PurchaseSummary } from "@/app/components/purchase-summary";
 import { ConnectButton } from "@rainbow-me/rainbowkit";
-import { ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronDown, Copy, ExternalLink, Heart, ImageIcon, RefreshCw, Share2, ShieldCheck, ShoppingCart, Tag, Wallet, TrendingUp, Activity, Layers, History, Info, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronDown, Copy, ExternalLink, Heart, ImageIcon, RefreshCw, ShieldCheck, ShoppingCart, Tag, Wallet, TrendingUp, Activity, Layers, History, Info, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
@@ -35,7 +37,7 @@ type Nft={name:string|null;collection:string|null;imageUrl:string|null;videoUrl?
 type Listing={id:string;chainId:MarketplaceChainId;nftAddress:`0x${string}`;tokenId:string;seller:`0x${string}`;price:string;transactionHash:`0x${string}`;updatedBlock:number;tokenType?:"ERC-721"|"ERC-1155";quantity?:string};
 type Activity={id:string;chainId:MarketplaceChainId;eventType:string;nftAddress:`0x${string}`|null;tokenId:string|null;seller:`0x${string}`|null;buyer:`0x${string}`|null;price:string|null;transactionHash:`0x${string}`;blockNumber:number};
 type CollectionSummary={nftAddress:string;floorPrice:string;listingCount:number;latestBlock:number;sampleTokenId:string};
-type Indexer={stale?:boolean;configured:boolean;marketplaceAddress?:`0x${string}`;listings:Listing[];offers?:IndexedOffer[];collections?:CollectionSummary[];activity:Activity[];sync?:{caughtUp:boolean}|null;syncError?:string|null};
+type Indexer={tokenListings?:Listing[];stale?:boolean;configured:boolean;marketplaceAddress?:`0x${string}`;listings:Listing[];offers?:IndexedOffer[];collections?:CollectionSummary[];activity:Activity[];sync?:{caughtUp:boolean}|null;syncError?:string|null};
 
 const erc721Abi=[
   {type:"function",name:"ownerOf",stateMutability:"view",inputs:[{name:"tokenId",type:"uint256"}],outputs:[{name:"owner",type:"address"}]},
@@ -78,11 +80,11 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
   const[error,setError]=useState("");
   const[status,setStatus]=useState("");
   const[copied,setCopied]=useState(false);
-  const[shareOpen,setShareOpen]=useState(false);
   const[refreshing,setRefreshing]=useState(false);
   const[artFailed,setArtFailed]=useState(false);
   const[activeTab,setActiveTab]=useState<"details"|"orders"|"activity">("details");
   const[showListModal,setShowListModal]=useState(false);
+  const [expiry,setExpiry]=useState("");
   const[listPrice,setListPrice]=useState("");
   const [payment, setPayment] = useState<"native" | "weth">("native");
   const[editingPrice,setEditingPrice]=useState(false);
@@ -107,14 +109,19 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
     address: marketplaceAddress, abi: marketplaceAbi, functionName: "allowedPaymentTokens", args: [polygonWeth],
     chainId: marketChainId, query: { enabled: polygonTokenMarket },
   });
-  const { data: tokenListing, refetch: refetchTokenListing } = useReadContract({
+  const { data: tokenListing, isLoading: tokenLoading, isError: tokenFailed, refetch: refetchTokenListing } = useReadContract({
     address: marketplaceAddress, abi: marketplaceAbi, functionName: "getTokenListing", args: [nftAddress, parsedTokenId],
     chainId: marketChainId, query: { enabled: polygonTokenMarket, refetchInterval: MARKETPLACE_REFRESH_INTERVAL },
   });
+  const indexedWeth = marketChainId===137 && !indexer?.stale &&
+    indexer?.marketplaceAddress?.toLowerCase()===marketplaceAddress.toLowerCase()
+    ? indexer.tokenListings?.find(row=>row.nftAddress.toLowerCase()===contract.toLowerCase() && row.tokenId===tokenId)
+    : undefined;
   const wethListing = polygonTokenMarket && tokenListing && tokenListing.price > 0n
     && tokenListing.paymentToken.toLowerCase() === polygonWeth.toLowerCase()
     && [owner, address].some(account => account?.toLowerCase() === tokenListing.seller.toLowerCase())
-    ? tokenListing : null;
+    ? tokenListing : !tokenListing && indexedWeth && (!owner || indexedWeth.seller.toLowerCase()===owner.toLowerCase())
+      ? {seller:indexedWeth.seller,price:BigInt(indexedWeth.price),paymentToken:polygonWeth} : null;
   const listingCurrency = payment === "weth" ? "WETH" : chain.currency;
 
   useEffect(() => {
@@ -314,6 +321,7 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
       const confirmedMarket = await loadListingMarketplace(marketChainId, legacy);
       if (confirmedMarket.toLowerCase() !== marketplaceAddress.toLowerCase()) throw new Error("Marketplace configuration changed. Reload the NFT before listing.");
       const amount=parseNativeAmount(listPrice);
+      const end=deadline(editingPrice?"":expiry,marketVersion);
       if (polygonTokenMarket && !editingPrice) {
         const current = await publicClient.readContract({ address: marketplaceAddress, abi: marketplaceAbi, functionName: "getTokenListing", args: [nftAddress, parsedTokenId] });
         if (current.price > 0n && current.seller.toLowerCase() === address.toLowerCase()) throw new Error("Cancel your existing token-priced listing before creating another.");
@@ -324,7 +332,8 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
         })) throw new Error("WETH listings are unavailable on this marketplace.");
         const state = await inspectListing(publicClient, marketplaceAddress, nftAddress, parsedTokenId, address);
         if (state.needsApproval) await send({ address: nftAddress, abi: erc721Abi, functionName: "setApprovalForAll", args: [marketplaceAddress, true] }, "One-time collection approval");
-        await send({ address: marketplaceAddress, abi: marketplaceAbi, functionName: "listTokenItem", args: [nftAddress, parsedTokenId, polygonWeth, amount] }, "List NFT in WETH");
+        if(end) await send({address:marketplaceAddress,abi:marketplaceAbi,functionName:"listTimed",args:[nftAddress,[parsedTokenId],polygonWeth,[amount],end]}, "List WETH with expiry");
+        else await send({ address: marketplaceAddress, abi: marketplaceAbi, functionName: "listTokenItem", args: [nftAddress, parsedTokenId, polygonWeth, amount] }, "List NFT in WETH");
         refreshTrading();
         return;
       }
@@ -339,24 +348,13 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
       }
       const state=await inspectListing(publicClient,marketplaceAddress,nftAddress,parsedTokenId,address);
       if(state.needsApproval)await send({address:nftAddress,abi:erc721Abi,functionName:"setApprovalForAll",args:[marketplaceAddress,true]},"Collection approval");
-      const receipt=await send({address:marketplaceAddress,abi:marketplaceAbi,functionName:"listItem",args:[nftAddress,parsedTokenId,amount]});
+      const receipt=end ? await send({address:marketplaceAddress,abi:marketplaceAbi,functionName:"listTimed",args:[nftAddress,[parsedTokenId],zeroAddress,[amount],end]}) : await send({address:marketplaceAddress,abi:marketplaceAbi,functionName:"listItem",args:[nftAddress,parsedTokenId,amount]});
       const confirmedListing:Listing={id:`${marketChainId}:${nftAddress.toLowerCase()}:${tokenId}`,chainId:marketChainId,nftAddress,tokenId,seller:address,price:amount.toString(),transactionHash:receipt.transactionHash,updatedBlock:Number(receipt.blockNumber)};
       setIndexer(current=>({configured:true,marketplaceAddress,...current,listings:[confirmedListing,...(current?.listings??[]).filter(item=>item.nftAddress.toLowerCase()!==nftAddress.toLowerCase()||item.tokenId!==tokenId)],activity:current?.activity??[]}));
     });if(ok){setShowListModal(false);setEditingPrice(false);refreshTrading();}
   }
 
   async function copyContract(){await navigator.clipboard.writeText(contract);setCopied(true);window.setTimeout(()=>setCopied(false),1400);}
-  async function share(){
-    const data={title:nftDisplayName(nft?.name, nft?.collection, tokenId),text:`View ${nftDisplayName(nft?.name, nft?.collection, tokenId)} on The House of Joshi NFT Marketplace`,url:window.location.href};
-    if(navigator.share)await navigator.share(data);else{await navigator.clipboard.writeText(window.location.href);setStatus("NFT link copied.");}
-  }
-  function socialShare(service:"x"|"facebook"|"telegram"){
-    const text=encodeURIComponent(`${nftDisplayName(nft?.name, nft?.collection, tokenId)} · The House of Joshi NFT Marketplace`);
-    const url=encodeURIComponent(window.location.href);
-    const targets={x:`https://twitter.com/intent/tweet?text=${text}&url=${url}`,facebook:`https://www.facebook.com/sharer/sharer.php?u=${url}`,telegram:`https://t.me/share/url?url=${url}&text=${text}`};
-    window.open(targets[service],"_blank","noopener,noreferrer");
-    setShareOpen(false);
-  }
   function addToCart(){
     if(!listing)return;
     const key=`hoj-market-cart:${marketChainId}${legacy?":legacy":""}`;
@@ -369,34 +367,23 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
     }catch{setStatus("Your browser could not save the cart. Please try Buy now instead.");}
   }
 
+  const offerAction = !isOwner && !isEdition && (
+    <button className="royal-secondary-action" onClick={()=>{setActiveTab("orders");document.querySelector(".royal-nft-tabs")?.scrollIntoView({behavior:"smooth",block:"start"});}}>Make offer <ArrowUpRight size={15}/></button>
+  );
+
   return <main className="royal-nft-page aura-item-page" id="item-viewer">
     <div className="royal-nft-stage">
 
     <nav className="royal-nft-nav" aria-label="NFT gallery and actions">
       <div className="royal-nft-gallery-nav">
-        {previousItem?<Link href={galleryHref(previousItem.tokenId)} className="royal-nft-gallery-back" aria-label="Previous NFT in your wallet" title="Previous NFT"><ArrowLeft size={18}/></Link>:<button type="button" className="royal-nft-gallery-back" aria-label="Previous NFT in your wallet" disabled><ArrowLeft size={18}/></button>}
+        {previousItem?<Link href={galleryHref(previousItem.tokenId)} className="royal-nft-gallery-back" aria-label="Previous NFT in this collection" title="Previous NFT"><ArrowLeft size={18}/></Link>:<button type="button" className="royal-nft-gallery-back" aria-label="Previous NFT in this collection" disabled><ArrowLeft size={18}/></button>}
         <div ref={thumbnailStripRef} className="royal-nft-thumbnails" aria-label="Collection NFTs">
           {galleryItems.map(item=>item.tokenId===tokenId?<span key={item.tokenId} className="royal-nft-thumb active" aria-current="page" title={item.name}>{item.imageUrl&&!artFailed?<Image src={item.imageUrl} alt={item.name} fill unoptimized sizes="52px"/>:item.videoUrl?<NftCardVideo src={item.videoUrl} label={item.name}/>:<ImageIcon size={20}/>}</span>:<Link replace prefetch={false} key={item.tokenId} className="royal-nft-thumb" href={galleryHref(item.tokenId)} title={item.name}>{item.imageUrl?<Image src={item.imageUrl} alt={item.name} fill unoptimized sizes="52px"/>:item.videoUrl?<NftCardVideo src={item.videoUrl} label={item.name}/>:<ImageIcon size={20}/>}</Link>)}
           {!galleryItems.length&&<span className="royal-nft-thumb-empty">{!address?"Connect wallet to browse your NFTs":walletCollectionLoading?"Loading your NFTs…":"No NFTs from this collection in your wallet"}</span>}
         </div>
-        {nextItem?<Link href={galleryHref(nextItem.tokenId)} className="royal-nft-gallery-next" aria-label="Next NFT in your wallet" title="Next NFT"><ArrowRight size={18}/></Link>:<button type="button" className="royal-nft-gallery-next" aria-label="Next NFT in your wallet" disabled><ArrowRight size={18}/></button>}
+        {nextItem?<Link href={galleryHref(nextItem.tokenId)} className="royal-nft-gallery-next" aria-label="Next NFT in this collection" title="Next NFT"><ArrowRight size={18}/></Link>:<button type="button" className="royal-nft-gallery-next" aria-label="Next NFT in this collection" disabled><ArrowRight size={18}/></button>}
       </div>
       <div className="royal-nft-nav-actions">
-        <div className="nft-share-wrap">
-          <button onClick={()=>setShareOpen(open=>!open)} aria-label="Share NFT" title="Share NFT" aria-expanded={shareOpen}>
-            <Share2 size={16}/>
-          </button>
-          {shareOpen&&<div className="nft-share-menu" role="menu">
-            <button onClick={()=>{void share();setShareOpen(false);}} role="menuitem"><Share2 size={14}/> Device share</button>
-            <button onClick={()=>socialShare("x")} role="menuitem"><b>𝕏</b> Share on X</button>
-            <button onClick={()=>socialShare("facebook")} role="menuitem"><b>f</b> Facebook</button>
-            <button onClick={()=>socialShare("telegram")} role="menuitem"><b>↗</b> Telegram</button>
-            <button onClick={async()=>{await navigator.clipboard.writeText(window.location.href);setStatus("NFT link copied.");setShareOpen(false);}} role="menuitem"><Copy size={14}/> Copy link</button>
-          </div>}
-        </div>
-        <button className={favorite.favorite?"active":""} onClick={favorite.toggle} aria-label={favorite.favorite?"Remove from favorites":"Add to favorites"} title={favorite.favorite?"Remove from favorites":"Add to favorites"}>
-          <Heart size={16} fill={favorite.favorite?"currentColor":"none"}/>
-        </button>
         <Link href={returnHref} onNavigate={returnToPrevious} data-aura-back className="royal-nft-gallery-close" aria-label="Close NFT view"><X size={19}/></Link>
       </div>
     </nav>
@@ -406,21 +393,35 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
           {nft?.videoUrl&&!artFailed?<video src={nft.videoUrl} poster={nft.imageUrl??undefined} controls playsInline preload="metadata" aria-label={nft.name??`NFT ${displayTokenId}`} style={{width:"100%",height:"100%",objectFit:"contain"}} onError={()=>setArtFailed(true)}/>:nft?.imageUrl&&!artFailed?<Image src={nft.imageUrl} alt={nft.name??`NFT ${displayTokenId}`} fill unoptimized sizes="(max-width: 1100px) 100vw, 56vw" style={{objectFit:"contain"}} onError={()=>setArtFailed(true)}/>:<><ImageIcon size={48}/><span>{error||(nft?"Artwork unavailable from the NFT metadata source.":"Loading verified NFT…")}</span><strong>{displayTokenId}</strong></>}
         </div>
         {artFailed&&chainId===109&&contract.toLowerCase()==="0x007bbf85988caf18cf4222c9214e4fa019b3e002"&&<p className="royal-nft-artwork-warning">The Shib Magazine Covers metadata host is denying public access. Your NFT remains on Shibarium, but its publisher must restore the image source for the original cover to appear.</p>}
-        <div className="royal-nft-media-info">
-          <ShieldCheck size={16}/>
-          <span>Metadata and ownership are read from the {chain.name} network.</span>
-          <button onClick={refreshMetadata} disabled={refreshing}>
-            <RefreshCw size={14} className={refreshing?"spinning":undefined}/>
-            {refreshing?"Refreshing…":"Refresh metadata"}
-          </button>
-        </div>
       </div>
 
       <div className="royal-nft-info-scroll" aria-label="NFT information">
       <div className="royal-nft-details">
         <div className="royal-nft-header">
           <h1>{nftDisplayName(nft?.name, nft?.collection, tokenId)}</h1>
+          <div className="item-identity">
           <Link className="royal-collection-link" href={`/collection/${marketChainId}/${contract}`}>{nft?.collection??short(contract)} <ArrowUpRight size={14} aria-hidden="true"/></Link>
+        <div className="royal-nft-owner">
+          <span>{isEdition?"Edition ownership":"Owned by"}</span>
+          {isEdition?<span>ERC-1155</span>:owner?<a href={`${chain.explorerUrl}/address/${owner}`} target="_blank" rel="noreferrer">{isOwner?"You":short(owner)} <ExternalLink size={12}/></a>:<span>—</span>}
+        </div>
+
+          <div className="item-tools">
+        <NftShareCard key={configKey+contract+tokenId}
+          title={nftDisplayName(nft?.name,nft?.collection,tokenId)} collection={nft?.collection}
+          network={chain.name} token={displayTokenId} legacy={Boolean(legacy)}
+          image={nft?.imageUrl} video={nft?.videoUrl}
+          fallback={`/api/nft-image?chainId=${marketChainId}&contract=${contract}&tokenId=${tokenId}`}
+          sale={lastSale?.price ? formatEther(BigInt(lastSale.price))+" "+chain.currency : undefined}
+          floor={collectionFloor && !indexer?.stale ? collectionFloor+" "+chain.currency : undefined}
+          complete={completeFloor}
+          listing={wethListing ? formatEther(wethListing.price)+" WETH" : listing ? formatEther(BigInt(listing.price))+" "+chain.currency : undefined}
+        />
+        <button className={favorite.favorite?"active":""} onClick={favorite.toggle} aria-label={favorite.favorite?"Remove from favorites":"Add to favorites"} title={favorite.favorite?"Remove from favorites":"Add to favorites"}>
+          <Heart size={16} fill={favorite.favorite?"currentColor":"none"}/>
+        </button>
+          </div>
+          </div>
         </div>
 
         <div className="royal-nft-badges">
@@ -429,19 +430,15 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
           <span className="royal-badge" title={tokenId}>Token {displayTokenId}</span>
         </div>
 
-        <div className="royal-nft-owner">
-          <span>{isEdition?"Edition ownership":"Owned by"}</span>
-          {isEdition?<span>Multiple holders</span>:owner?<a href={`${chain.explorerUrl}/address/${owner}`} target="_blank" rel="noreferrer">{short(owner)} <ExternalLink size={12}/></a>:<span>—</span>}
-        </div>
-
         {isEdition&&<div className="royal-nft-edition-supply"><span>EDITIONS MINTED</span><strong>{editionSupply===undefined?"Unavailable":editionSupply.toLocaleString()}</strong></div>}
+        <div className="item-trade">
         <div className="royal-nft-market-info">
           <div className="royal-market-stat">
             <span>Last Sale</span>
             <strong>{lastSale?.price?<>{formatEther(BigInt(lastSale.price))} {chain.currency}<UsdEstimate wei={lastSale.price} currency={chain.currency}/></>:"—"}</strong>
           </div>
           <div className="royal-market-stat">
-            <span>{completeFloor?"Marketplace Floor":"Observed Listing Low"}</span>
+            <span>{completeFloor?"Collection floor":"Observed Listing Low"}</span>
             <strong>{collectionFloor?<>{collectionFloor} {chain.currency}{collectionFloorWei!==null&&<UsdEstimate wei={collectionFloorWei} currency={chain.currency}/>}</>:"—"}</strong>
           </div>
           <div className="royal-market-stat">
@@ -450,42 +447,41 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
           </div>
         </div>
 
-        {valid&&address&&<NftAirdrop
-          key={`${marketChainId}:${nftAddress}:${tokenId}:${address}`}
-          chainId={marketChainId} collection={nftAddress} tokenId={parsedTokenId}
-          edition={isEdition===true} owner={isOwner} onTransferred={refreshTrading}
-        />}
-
-        {!marketplaceLive?<div className="royal-nft-action-section"><div className="royal-not-listed"><span>MARKETPLACE STATUS</span><strong>Coming soon on {chain.name}</strong></div><p>You can view this NFT, but HOJ listing, buying, and offers are not yet available on this network.</p></div>:marketplaceAddress===zeroAddress?<div className="royal-nft-action-section" role="status">{marketConfig?.key===configKey?"Marketplace configuration could not be loaded. Refresh the page to retry.":"Loading marketplace configuration…"}</div>:indexer?.stale&&(isEdition||!directListing)?<div className="royal-nft-action-section"><p role="status">{indexer.syncError}</p><button type="button" onClick={refreshTrading}>Refresh live trading</button></div>:isEdition?<EditionTrading chainId={marketChainId} market={marketplaceAddress} nft={nftAddress} tokenId={parsedTokenId} listings={indexer?.listings.filter(item=>item.nftAddress.toLowerCase()===contract.toLowerCase()&&item.tokenId===tokenId)??[]} offers={indexer?.offers?.filter(item=>item.nftAddress.toLowerCase()===contract.toLowerCase()&&item.tokenId===tokenId)??[]} collectionFloorWei={collectionFloorWei} completeFloor={completeFloor} onChanged={refreshTrading}/>:<div className="royal-nft-action-section">
+        {!marketplaceLive?<div className="royal-nft-action-section"><div className="royal-not-listed"><span>MARKETPLACE STATUS</span><strong>Coming soon on {chain.name}</strong></div><p>You can view this NFT, but HOJ listing, buying, and offers are not yet available on this network.</p></div>:marketplaceAddress===zeroAddress?<div className="royal-nft-action-section" role="status">{marketConfig?.key===configKey?"Marketplace configuration could not be loaded. Refresh the page to retry.":"Loading marketplace configuration…"}</div>:indexer?.stale&&(isEdition||(!directListing&&!wethListing))?<div className="royal-nft-action-section"><p role="status">{indexer.syncError}</p><button type="button" onClick={refreshTrading}>Refresh live trading</button></div>:isEdition?<EditionTrading chainId={marketChainId} market={marketplaceAddress} nft={nftAddress} tokenId={parsedTokenId} listings={indexer?.listings.filter(item=>item.nftAddress.toLowerCase()===contract.toLowerCase()&&item.tokenId===tokenId)??[]} offers={indexer?.offers?.filter(item=>item.nftAddress.toLowerCase()===contract.toLowerCase()&&item.tokenId===tokenId)??[]} collectionFloorWei={collectionFloorWei} completeFloor={completeFloor} onChanged={refreshTrading}/>:<div className="royal-nft-action-section">
           {wethListing && <div className="royal-current-price">
             <span>WETH LISTING · POLYGON</span>
             <strong>{formatEther(wethListing.price)} <small>WETH</small><UsdEstimate wei={String(wethListing.price)} currency="WETH" /></strong>
+              <ExpiryLabel version={marketVersion} chainId={marketChainId} market={marketplaceAddress} nft={nftAddress} id={parsedTokenId} seller={wethListing.seller} kind={1}/>
             <div className="royal-nft-actions">
               {address?.toLowerCase() === wethListing.seller.toLowerCase()
                 ? <button type="button" disabled={listPending} onClick={() => void tradeWeth(true)}>Cancel WETH listing</button>
                 : address ? <button type="button" disabled={listPending || !wethAllowed || owner?.toLowerCase() !== wethListing.seller.toLowerCase()} onClick={() => void tradeWeth()}>Buy with WETH</button>
                 : <ConnectButton.Custom>{({ openConnectModal }) => <button type="button" onClick={openConnectModal}>Connect wallet to buy</button>}</ConnectButton.Custom>}
+              {!listing && offerAction}
             </div>
           </div>}
           {listing?<>
             <div className="royal-current-price">
               <span>CURRENT PRICE</span>
               <strong>{formatEther(BigInt(listing.price))} <small>{chain.currency}</small><UsdEstimate wei={listing.price} currency={chain.currency}/></strong>
+              <ExpiryLabel version={marketVersion} chainId={marketChainId} market={marketplaceAddress} nft={nftAddress} id={parsedTokenId} seller={listing.seller} kind={0}/>
             </div>
             <p className="hoj-listing-check">
-              {listingReadFailed ? "Live listing check unavailable." : listingCheckedAt > 0 ? <>Listing checked <time dateTime={new Date(listingCheckedAt).toISOString()}>{new Date(listingCheckedAt).toLocaleTimeString()}</time>.</> : "Waiting for the live listing check."} Ownership, price, and transfer approval are checked again before purchase.
+              {listingReadFailed ? "Showing the indexed price. Refresh to recheck on-chain." : listingCheckedAt > 0 ? <>Listing checked <time dateTime={new Date(listingCheckedAt).toISOString()}>{new Date(listingCheckedAt).toLocaleTimeString()}</time>.</> : "Waiting for the live listing check."} Ownership, price, and transfer approval are checked again before purchase.
             </p>
-            <PurchaseSummary network={chain.name} source={legacy?"House of Joshi · Legacy":"House of Joshi"} amount={`${formatEther(BigInt(listing.price))} ${chain.currency}`}/>
+            <details className="item-checkout"><summary>Purchase details</summary><PurchaseSummary network={chain.name} source={legacy?"House of Joshi · Legacy":"House of Joshi"} amount={`${formatEther(BigInt(listing.price))} ${chain.currency}`}/></details>
             <div className="royal-nft-actions">
               {isSeller?<><button disabled={transaction.pending||!isOwner} onClick={()=>{setPayment("native");setEditingPrice(true);setListPrice(formatEther(BigInt(listing.price)));setShowListModal(true);}}>Change price</button><button disabled={transaction.pending} onClick={cancelListing}>Cancel listing</button></>:address?<button disabled={transaction.pending||!owner||owner.toLowerCase()!==listing.seller.toLowerCase()} onClick={buy}>Buy now <ShoppingCart size={16}/></button>:<ConnectButton.Custom>{({openConnectModal})=><button onClick={openConnectModal}>Connect wallet to buy <Wallet size={16}/></button>}</ConnectButton.Custom>}
               {!isSeller&&<button className="royal-secondary-action" onClick={addToCart}>Add to cart <ShoppingCart size={15}/></button>}
-              <button className="royal-secondary-action" onClick={()=>{setActiveTab("orders");document.querySelector(".royal-nft-tabs")?.scrollIntoView({behavior:"smooth",block:"start"});}}>Make offer <ArrowUpRight size={15}/></button>
+
+              {offerAction}
             </div>
           </>:!wethListing&&<>
             <div className="royal-not-listed">
               <span>SALE STATUS</span>
-              <strong className="not-listed">{listingLoading?"Checking listing…":"Not listed"}</strong>
+              <strong className="not-listed">{listingLoading||tokenLoading?"Checking listing…":listingReadFailed||tokenFailed?"Could not confirm listing status":"Not listed"}</strong>
             </div>
+            {(listingReadFailed||tokenFailed)&&<button type="button" onClick={refreshTrading}>Retry listing check</button>}
             <p>{isOwner?`You own this NFT. Set a price to list it on ${chain.name}.`:address?"Connect the wallet that owns this NFT to list it.":"Connect the owning wallet to list this NFT."}</p>
             <div className="royal-nft-actions">
               {address&&isOwner?<button disabled={listingLoading||transaction.pending} onClick={()=>{
@@ -493,11 +489,18 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
                 if(!isOwner){setStatus(`Only the owning wallet (${short(owner)}) can list this NFT.`);return;}
                 setPayment("native");setEditingPrice(false);setShowListModal(true);
               }}>List for sale <Tag size={16}/></button>:!address?<ConnectButton.Custom>{({openConnectModal})=><button onClick={openConnectModal}>Connect wallet <Wallet size={16}/></button>}</ConnectButton.Custom>:null}
+              {offerAction}
               <Link href="/market">Explore listed NFTs <ArrowUpRight size={15}/></Link>
             </div>
           </>}
         </div>}
-        {valid && <NftReportLink chainId={marketChainId} contract={contract} tokenId={tokenId} />}
+        </div>
+        {valid&&address&&<NftAirdrop
+          key={`${marketChainId}:${nftAddress}:${tokenId}:${address}`}
+          chainId={marketChainId} collection={nftAddress} tokenId={parsedTokenId}
+          edition={isEdition===true} owner={isOwner} onTransferred={refreshTrading}
+        />}
+
       </div>
     <div className="aura-item-insights">
 
@@ -536,6 +539,15 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
             <div><dt>Token standard</dt><dd>{isEdition?"ERC-1155":"ERC-721"}</dd></div>
             <div><dt>Network</dt><dd>{chain.name}</dd></div>
           </dl>
+        <div className="royal-nft-media-info">
+          <ShieldCheck size={16}/>
+          <span>Metadata and ownership are read from the {chain.name} network.</span>
+          <button onClick={refreshMetadata} disabled={refreshing}>
+            <RefreshCw size={14} className={refreshing?"spinning":undefined}/>
+            {refreshing?"Refreshing…":"Refresh metadata"}
+          </button>
+        </div>
+        {valid && <NftReportLink chainId={marketChainId} contract={contract} tokenId={tokenId} />}
           <div className="royal-detail-links">
             <a href={tokenUrl(marketChainId,contract,tokenId)} target="_blank" rel="noreferrer">View on explorer <ExternalLink size={13}/></a>
             {nft?.externalUrl&&<a href={nft.externalUrl} target="_blank" rel="noreferrer">Collection website <ExternalLink size={13}/></a>}
@@ -545,6 +557,7 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
       </>}
 
       {activeTab==="orders"&&<>
+        {!isEdition&&<OffersPanel nftAddress={contract} tokenId={tokenId} chainId={marketChainId} isOwner={isOwner} ownerAddress={owner} onChanged={refreshTrading} legacy={legacy} />}
         <div className="royal-nft-panel">
           <header><Tag size={16}/><span>Orders & activity</span><small>{activity.length}</small></header>
           {activity.length?<div className="royal-activity-list">
@@ -556,7 +569,7 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
             </a>)}
           </div>:<p>No marketplace activity has been confirmed for this NFT.</p>}
         </div>
-        {!isEdition&&<OffersPanel nftAddress={contract} tokenId={tokenId} chainId={marketChainId} isOwner={isOwner} ownerAddress={owner} onChanged={refreshTrading} legacy={legacy} />}
+
       </>}
 
       {activeTab==="activity"&&<>
@@ -635,6 +648,7 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
             </div>}
             {floorDifference!==null&&floorDifference<0&&<p className="listing-below-floor-alert" role="alert">Your price is below the {completeFloor?"current marketplace floor":"lowest listing currently observed"} of {collectionFloor} {chain.currency}. Review it before listing.</p>}
             {payment==="native"&&indexer&&!completeFloor&&collectionFloorWei!==null&&<p className="royal-listing-note">The indexer has not verified the full listing history on {chain.name}; this is the lowest listing currently observed.</p>}
+            {!editingPrice && <ExpiryField market={marketplaceAddress} chainId={marketChainId} value={expiry} change={setExpiry}/>}
             <div className="royal-pricing-options">
               {!legacy && !editingPrice && wethAllowed === true && polygonTokenMarket && <div className="royal-pricing-option">
                 <label htmlFor="listing-payment-currency">Payment currency</label>

@@ -1,12 +1,13 @@
 "use client";
 
+import { deadline, ExpiryField } from "@/app/components/listing-expiry";
 import { checkPolygonWeth } from "@/lib/check-polygon-weth";
 import { prepareWethBatch } from "@/lib/polygon-weth-batch";
 import { announceMarketplaceUpdate } from "@/lib/marketplace-refresh";
 import { loadListingMarketplace } from "@/lib/prepare-listing";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { erc721Abi, formatEther, isAddress, type Address } from "viem";
+import { zeroAddress, erc721Abi, formatEther, isAddress, type Address } from "viem";
 import { useAccount, useConfig, usePublicClient } from "wagmi";
 import {
   marketplaceAbi,
@@ -57,6 +58,7 @@ export function ProfileListingFlow({
   const config = useConfig();
   const client = usePublicClient({ chainId });
   const transaction = useMarketplaceTransaction(chainId);
+  const [expiry,setExpiry]=useState("");
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<"prices" | "review" | "done">("prices");
   const [prices, setPrices] = useState<Record<string, string>>({});
@@ -242,6 +244,7 @@ export function ProfileListingFlow({
         abi: marketplaceAbi,
         functionName: "marketplaceVersion",
       });
+      const end=deadline(expiry,version);
       if (
         weth &&
         (chainId !== 137 ||
@@ -361,6 +364,12 @@ export function ProfileListingFlow({
           throw new Error(
             "Collection approval was not confirmed. Please try again.",
           );
+      }
+      if (end) {
+        const receipt=await send({address:market,abi:marketplaceAbi,functionName:"listTimed",
+          args:[collection as Address,tokenIds,weth ? polygonWeth : zeroAddress,amounts,end]}, "List with expiry");
+        setReceipts([receipt.transactionHash]);
+        return;
       }
       if (weth && tokenIds.length > 1 && version >= 9n) {
         const receipt = await send(
@@ -644,6 +653,7 @@ export function ProfileListingFlow({
                     before listing.
                   </p>
                 )}
+                <ExpiryField value={expiry} change={setExpiry} chainId={chainId}/>
                 <div className="profile-listing-summary">
                   <span>Total listing price</span>
                   <strong>
@@ -665,7 +675,7 @@ export function ProfileListingFlow({
             {step === "prices" && error && <p role="alert">{error}</p>}
             {step === "review" && (
               <>
-                <p>Check your prices and the wallet steps before confirming.</p>
+                <p>Expiry · {expiry ? new Date(expiry).toLocaleString() : "Until sold or cancelled"}</p>
                 <div className="profile-listing-rows">
                   {items.map((item) => (
                     <div
@@ -734,7 +744,7 @@ export function ProfileListingFlow({
                   {weth
                     ? "Confirm one WETH listing transaction for the selection. Gas is paid in POL and varies with batch size."
                     : "The selection is listed in one transaction."}{" "}
-                  Wallet gas fees are separate. Listings have no expiry date.
+                  Wallet gas fees are separate.
                 </p>
                 <TransactionStatus transaction={transaction} />
                 {error && (

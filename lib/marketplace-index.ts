@@ -1,5 +1,5 @@
 import { BaseError, ContractFunctionRevertedError, createPublicClient, decodeEventLog, erc721Abi, erc1155Abi, fallback, http, type Address, type Hex } from "viem";
-import { marketplaceAbi, type IndexedOffer } from "./marketplace-abi";
+import { polygonWeth, marketplaceAbi, type IndexedOffer } from "./marketplace-abi";
 import type { MarketplaceChainId } from "./marketplace-chains";
 import { polygon } from "viem/chains";
 import { POLYGON_ARCHIVE_RPC, type chainConfig } from "./server-marketplace-config";
@@ -16,14 +16,14 @@ export type RpcLog = { data: Hex; topics: [] | [Hex, ...Hex[]]; blockNumber: Hex
 export type Listing = {
   id: string; chainId: number; nftAddress: Address; tokenId: string; seller: Address;
   price: string; transactionHash: Hex; createdBlock: number; updatedBlock: number;
-  tokenType?: "ERC-721" | "ERC-1155"; quantity?: string; listedAt?: number;
+  tokenType?: "ERC-721" | "ERC-1155"; quantity?: string; listedAt?: number; currency?: "WETH";
 };
 export type Activity = {
   id: string; chainId: number; eventType: string; nftAddress: Address | null; tokenId: string | null;
   seller: Address | null; buyer: Address | null; price: string | null; marketplaceFee: string | null;
   royaltyRecipient: Address | null; royaltyAmount: string | null; transactionHash: Hex;
   blockNumber: number; logIndex: number; timestamp: number; expiresAt?: number;
-  tokenType?: "ERC-1155"; quantity?: string; unitPrice?: string; remaining?: string;
+  currency?: "WETH"; tokenType?: "ERC-1155"; quantity?: string; unitPrice?: string; remaining?: string;
 };
 export const itemId = (chainId: number, nft: string, token: string) => `${chainId}:${nft.toLowerCase()}:${token}`;
 export const offerId = (chainId: number, nft: string, token: string, buyer: string) => `${itemId(chainId,nft,token)}:${buyer.toLowerCase()}`;
@@ -44,6 +44,16 @@ export function decodeMarketplaceLogs(chainId: number, logs: RpcLog[]): Activity
       logIndex: Number(BigInt(log.logIndex)), timestamp: log.timestamp??0,
     };
     switch (decoded.eventName) {
+      case "TokenItemListed":
+      case "TokenItemCanceled":
+      case "TokenItemBought": {
+        const a=decoded.args;
+        if(chainId!==137 || a.paymentToken.toLowerCase()!==polygonWeth.toLowerCase()) break;
+        events.push({...base,currency:"WETH",nftAddress:a.nftAddress,tokenId:String(a.tokenId),seller:a.seller,
+          eventType:decoded.eventName==="TokenItemListed"?"listed":decoded.eventName==="TokenItemBought"?"sold":"canceled",
+          price:"price" in a?String(a.price):null});
+        break;
+      }
       case "EditionOfferMade": {
         const a=decoded.args;events.push({...base,eventType:"offer",tokenType:"ERC-1155",nftAddress:a.nftAddress,tokenId:String(a.tokenId),buyer:a.buyer,price:String(a.amount),quantity:String(a.quantity),expiresAt:Number(a.expiresAt)});break;
       }
@@ -92,7 +102,7 @@ export function replayEvents(events: Activity[]) {
   for (const event of events) {
     const { chainId, nftAddress, tokenId, seller, buyer, price, transactionHash, blockNumber } = event;
     if (!nftAddress || tokenId === null) continue;
-    const id=itemId(chainId,nftAddress,tokenId);
+    const id=itemId(chainId,nftAddress,tokenId)+(event.currency ? ":weth":"");
     if(event.tokenType==="ERC-1155"&&buyer&&["offer","offer_canceled","offer_accepted"].includes(event.eventType)){
       const key=editionOfferId(chainId,nftAddress,tokenId,buyer);
       if(event.eventType==="offer"&&price&&event.quantity)offers.set(key,{id:key,chainId,nftAddress,tokenId,buyer,amount:price,quantity:event.quantity,tokenType:"ERC-1155",expiresAt:event.expiresAt!,status:"active",transactionHash,blockNumber});
@@ -106,7 +116,7 @@ export function replayEvents(events: Activity[]) {
       else if(quantity&&event.unitPrice)listings.set(editionId,{id:editionId,chainId,nftAddress,tokenId,seller,price:event.unitPrice,quantity,tokenType:"ERC-1155",transactionHash,createdBlock:blockNumber,updatedBlock:blockNumber,listedAt:event.eventType==="listed"?event.timestamp:listings.get(editionId)?.listedAt});
       continue;
     }
-    if (event.eventType === "listed" && seller && price) listings.set(id,{id,chainId,nftAddress,tokenId,seller,price,transactionHash,createdBlock:blockNumber,updatedBlock:blockNumber,listedAt:event.timestamp});
+    if (event.eventType === "listed" && seller && price) listings.set(id,{...(event.currency?{currency:event.currency}:{}),id,chainId,nftAddress,tokenId,seller,price,transactionHash,createdBlock:blockNumber,updatedBlock:blockNumber,listedAt:event.timestamp});
     if (["sold","canceled","offer_accepted"].includes(event.eventType)) {
       if (!event.seller) event.seller=listings.get(id)?.seller??null;
       listings.delete(id);
@@ -185,6 +195,12 @@ async function schema(db:D1Database){
 export function eventStatements(db:D1Database,scope:string,events:Activity[]){
   const statements:D1PreparedStatement[]=[];
   for(const e of events){
+    // Keep token orders separate from native prices, activity, floors and checkout.
+    if(e.currency){
+      const {currency,...nativeShape}=e;
+      statements.push(...eventStatements(db,scope+":"+currency,[nativeShape]));
+      continue;
+    }
     const id=e.nftAddress&&e.tokenId!==null?itemId(e.chainId,e.nftAddress,e.tokenId):null;
     if(e.tokenType==="ERC-1155"&&e.buyer&&e.nftAddress&&e.tokenId!==null&&["offer","offer_canceled","offer_accepted"].includes(e.eventType)){
       const key=editionOfferId(e.chainId,e.nftAddress,e.tokenId,e.buyer);
@@ -395,10 +411,11 @@ async function buildIndex(config:Config,scope:string,db?:D1Database){
   // listings and sales immediately and self-correct after a reorg.
   const safeLatest=Math.max(0,Number(await withRateLimitRetry(()=>client.getBlockNumber()))-(db?config.chain.confirmations:0));
   const deployBlock=Number(config.deployBlock);
+  const cursorScope=chainId===137?scope+":with-weth":scope;
   // Always begin at deployment: a recent-block window loses older NFTs that
   // remain listed. Warm snapshots resume historical scans without discarding them.
   let start=deployBlock;
-  if(db){await schema(db);const state=await db.prepare("SELECT last_block AS lastBlock FROM indexer_state WHERE id=?").bind(scope).first<{lastBlock:number}>();start=Math.max(deployBlock,(state?.lastBlock??deployBlock-1)+1);}
+  if(db){await schema(db);const state=await db.prepare("SELECT last_block AS lastBlock FROM indexer_state WHERE id=?").bind(cursorScope).first<{lastBlock:number}>();start=Math.max(deployBlock,(state?.lastBlock??deployBlock-1)+1);}
   const fromBlock=start, events:Activity[]=[];
   if(!db){
     const snapshot=statelessSnapshots.get(scope);
@@ -417,7 +434,7 @@ async function buildIndex(config:Config,scope:string,db?:D1Database){
       const decoded=decodeMarketplaceLogs(chainId,result.logs);
       if(result.through>=start){
         const statements=eventStatements(db,scope,decoded);
-        statements.push(db.prepare("INSERT INTO indexer_state VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET last_block=MAX(last_block,excluded.last_block),updated_at=excluded.updated_at").bind(scope,result.through,Date.now()));
+        statements.push(db.prepare("INSERT INTO indexer_state VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET last_block=MAX(last_block,excluded.last_block),updated_at=excluded.updated_at").bind(cursorScope,result.through,Date.now()));
         await db.batch(statements);
         logsProcessed+=result.logs.length;
         start=result.through+1;
@@ -461,7 +478,7 @@ async function buildIndex(config:Config,scope:string,db?:D1Database){
     const times=new Map<number,number>();
     await mapLimit([...new Set(decoded.map(e=>e.blockNumber))],rpcConcurrency,async block=>{times.set(block,Number((await withRateLimitRetry(()=>client.getBlock({blockNumber:BigInt(block)}))).timestamp));});
     decoded.forEach(e=>{e.timestamp=times.get(e.blockNumber)!;});
-    const statements=eventStatements(db,scope,decoded);statements.push(db.prepare("INSERT INTO indexer_state VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET last_block=MAX(last_block,excluded.last_block),updated_at=excluded.updated_at").bind(scope,end,Date.now()));await db.batch(statements);
+    const statements=eventStatements(db,scope,decoded);statements.push(db.prepare("INSERT INTO indexer_state VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET last_block=MAX(last_block,excluded.last_block),updated_at=excluded.updated_at").bind(cursorScope,end,Date.now()));await db.batch(statements);
     logsProcessed+=logs.length;start=end+1;
   }
   if(!db&&start>safeLatest)statelessSnapshots.set(scope,{fromBlock,through:safeLatest,events});
@@ -488,6 +505,12 @@ async function buildIndex(config:Config,scope:string,db?:D1Database){
     ]);
     listings=[...result[0].results,...editions[0].results] as Listing[];offers=[...result[1].results,...editions[1].results] as IndexedOffer[];activity=result[2].results as Activity[];
   }
+  if (db && chainId===137) {
+    const [rows] = await db.batch([db.prepare(`SELECT id,chain_id AS chainId,nft_address AS nftAddress,token_id AS tokenId,seller,price,
+      transaction_hash AS transactionHash,created_block AS createdBlock,updated_block AS updatedBlock
+      FROM marketplace_v3_listings WHERE scope=? AND active=1`).bind(scope+":WETH")]);
+    for (const row of rows.results) listings.push({...row,id:row.id+":weth",currency:"WETH"} as Listing);
+  }
   let verificationFailed=false;
   const verified=await mapLimit(listings,rpcConcurrency,async item=>{
     try{
@@ -501,7 +524,11 @@ async function buildIndex(config:Config,scope:string,db?:D1Database){
         const quantity=current.quantity<balance?current.quantity:balance;
         return quantity>0n&&current.unitPrice>0n&&approved?{...item,quantity:String(quantity),price:String(current.unitPrice)}:null;
       }
-      const current=await withVerificationRetry(()=>verificationClient.readContract({address,abi:marketplaceAbi,functionName:"getListing",args}));
+      const current=item.currency
+        ? await withVerificationRetry(()=>verificationClient.readContract({address,abi:marketplaceAbi,functionName:"getTokenListing",args}))
+        : await withVerificationRetry(()=>verificationClient.readContract({address,abi:marketplaceAbi,functionName:"getListing",args}));
+      if ("paymentToken" in current && (String(current.paymentToken).toLowerCase()!==polygonWeth.toLowerCase() ||
+        !await verificationClient.readContract({address,abi:marketplaceAbi,functionName:"allowedPaymentTokens",args:[polygonWeth]}))) return null;
       if(current.price===0n||current.seller.toLowerCase()!==item.seller.toLowerCase())return null;
       const liveListing={...item,price:String(current.price)};
       const owner=await withVerificationRetry(()=>verificationClient.readContract({address:item.nftAddress,abi:erc721Abi,functionName:"ownerOf",args:[args[1]]}));
@@ -512,7 +539,8 @@ async function buildIndex(config:Config,scope:string,db?:D1Database){
       return approved.toLowerCase()===address.toLowerCase()?liveListing:null;
     }catch(error){if(!isContractRevert(error))verificationFailed=true;return null;}
   });
-  const active=verified.filter((item):item is Listing=>item!==null).sort((a,b)=>b.updatedBlock-a.updatedBlock);
+  const checked=verified.filter((item):item is Listing=>item!==null).sort((a,b)=>b.updatedBlock-a.updatedBlock);
+  const active=checked.filter(item=>!item.currency);
   const caughtUp=start>safeLatest&&(!!db||fromBlock===deployBlock);
-  return {stale:false,verificationFailed,listings:active,collections:summarizeCollections(chainId,active),offers,activity:activity.sort((a,b)=>b.timestamp-a.timestamp||b.blockNumber-a.blockNumber||b.logIndex-a.logIndex).slice(0,100),sync:{safeLatest,syncedThrough:Math.min(start-1,safeLatest),caughtUp,logsProcessed},syncError:verificationFailed?"Some listings could not be verified and are hidden. Please retry.":scanError??null};
+  return {stale:false,verificationFailed,tokenListings:checked.filter(item=>item.currency),listings:active,collections:summarizeCollections(chainId,active),offers,activity:activity.filter(e=>!e.currency).sort((a,b)=>b.timestamp-a.timestamp||b.blockNumber-a.blockNumber||b.logIndex-a.logIndex).slice(0,100),sync:{safeLatest,syncedThrough:Math.min(start-1,safeLatest),caughtUp,logsProcessed},syncError:verificationFailed?"Some listings could not be verified and are hidden. Please retry.":scanError??null};
 }

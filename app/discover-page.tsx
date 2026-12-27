@@ -17,6 +17,7 @@ import { UsdEstimate } from "./components/usd-estimate";
 import { NftCardVideo } from "./components/nft-card-video";
 
 type IndexedListing = {
+  currency?: "WETH";
   id: string;
   chainId: MarketplaceChainId;
   nftAddress: `0x${string}`;
@@ -101,7 +102,7 @@ function DiscoverNftCard({nft,onExpand}:{nft:IndexedListing;onExpand:(url:string
       <div className="royal-nft-info">
         <div className="royal-nft-collection"><span>{chain.name}</span><strong>{metadata?.collection??shortAddress(nft.nftAddress)}</strong></div>
         <h3>{nftDisplayName(metadata?.name, metadata?.collection, nft.tokenId)}</h3>
-        <div className="royal-nft-price"><span>{nft.tokenType === "ERC-1155" ? "Price per edition" : "Current price"}</span><strong>{formatEther(BigInt(nft.price))} {chain.currency}<UsdEstimate wei={nft.price} currency={chain.currency}/></strong></div>
+        <div className="royal-nft-price"><span>{nft.tokenType === "ERC-1155" ? "Price per edition" : "Current price"}</span><strong>{formatEther(BigInt(nft.price))} {nft.currency ?? chain.currency}<UsdEstimate wei={nft.price} currency={nft.currency ?? chain.currency}/></strong></div>
       </div>
     </Link>
     {BigInt(nft.price)>0n&&<Link className="nft-card-buy-now" href={href} prefetch={false}>Buy now <ArrowUpRight size={15}/></Link>}
@@ -141,7 +142,7 @@ function RecentCollectionCard({ listing }: { listing: IndexedListing }) {
         <strong title={knownName || contractName || listing.nftAddress}>{name}</strong>
         <ArrowUpRight size={17} aria-hidden="true" />
         <span className="discover-recent-price">
-          Latest listing · {formatEther(BigInt(listing.price))} {getMarketplaceChain(chainId).currency}
+          Latest listing · {formatEther(BigInt(listing.price))} {listing.currency ?? getMarketplaceChain(chainId).currency}
           {listing.tokenType === "ERC-1155" ? " per edition" : ""}
         </span>
       </div>
@@ -299,7 +300,7 @@ export default function Home({ children }: { children?: import("react").ReactNod
       await Promise.allSettled(feeds.filter(feed => onlyChainId === undefined || feed.chainId === onlyChainId).map(async ({chainId,legacy}) => {
         const feedKey = `${chainId}:${legacy ? "legacy" : "current"}`;
         try {
-          const res = await fetch(`/api/indexer?chainId=${chainId}&view=discover${legacy ? "&legacy=1" : ""}${fresh ? "&fresh=1" : ""}`, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(45000)]) });
+          const res = await fetch(`/api/indexer?tokens=1&chainId=${chainId}&view=discover${legacy ? "&legacy=1" : ""}${fresh ? "&fresh=1" : ""}`, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(45000)]) });
           const data = await res.json() as IndexerResponse;
           if (!mounted) return;
           const issue = legacy && res.status === 404 ? undefined

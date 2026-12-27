@@ -3,6 +3,9 @@ import { parseAbi, parseEther, maxUint256 } from "viem";
 export const polygonWeth = "0x7ceB23fD6bC0adD59E62ac25578270cFf1b9f619" as const;
 
 export const marketplaceAbi = parseAbi([
+  "function listingExpiry(address nft,uint256 id,uint8 kind,address seller) view returns (uint64)",
+  "function listTimed(address nft,uint256[] ids,address payment,uint256[] prices,uint64 end)",
+  "function listTimedEdition(address nft,uint256 id,uint256 quantity,uint256 unitPrice,uint64 end)",
   "function marketplaceVersion() pure returns (uint256)",
   "function HOUSE_TREASURY() view returns (address)",
   "function MARKETPLACE_FEE_BPS() view returns (uint256)",

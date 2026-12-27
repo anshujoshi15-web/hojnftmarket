@@ -29,7 +29,7 @@ export async function POST(request: Request) {
 
   const runtime = env as unknown as RuntimeEnv;
   const config = chainConfig(runtime, chainId);
-  const urls = [...new Set([config.rpcUrl, config.fallbackRpcUrl].filter((url): url is string => Boolean(url)))];
+  const urls = [...new Set([config.rpcUrl, config.fallbackRpcUrl, config.chain.rpcUrl, chainId===137 ? "https://polygon.drpc.org" : undefined].filter((url): url is string => Boolean(url)))];
   const client = createPublicClient({
     transport: fallback(urls.map(url => http(url, { timeout: 2200, retryCount: 0, batch: true })), { retryCount: 0 }),
   });
@@ -40,12 +40,12 @@ export async function POST(request: Request) {
       return parsed.flatMap(item => item ? [{ id: item.id, legacy, listings: [] }] : []);
     }
     const address = market.address as Address;
-    const needsVersion = parsed.some(item => item?.edition) || (chainId === 137 && !legacy);
+    const needsVersion = parsed.some(item => item?.edition) || (chainId === 137);
     const version = needsVersion
       ? await client.readContract({ address, abi: marketplaceAbi, functionName: "marketplaceVersion" }).catch(() => undefined)
       : undefined;
     return mapLimit(parsed, 12, async item => {
-      if (!item || (item.edition && version === undefined)) return null;
+      if (!item || ((item.edition || chainId===137) && version === undefined)) return null;
       const { nftAddress, tokenId, edition, id } = item;
       const token = BigInt(tokenId);
       const args = [nftAddress, token] as const;
@@ -62,10 +62,10 @@ export async function POST(request: Request) {
           ]);
           return { id, legacy, listings: balance && approved ? [{ ...base, tokenType: "ERC-1155", price: String(listing.unitPrice) }] : [] };
         }
-        const checkWeth = chainId === 137 && !legacy && (version ?? 0n) >= 6n;
+        const checkWeth = chainId === 137 && (version ?? 0n) >= 6n;
         const [native, weth] = await Promise.all([
           client.readContract({ address, abi: marketplaceAbi, functionName: "getListing", args }),
-          checkWeth ? client.readContract({ address, abi: marketplaceAbi, functionName: "getTokenListing", args }).catch(() => undefined) : undefined,
+          checkWeth ? client.readContract({ address, abi: marketplaceAbi, functionName: "getTokenListing", args }) : undefined,
         ]);
         const listings = [];
         if (native.price && native.seller.toLowerCase() === seller.toLowerCase()) listings.push({ ...base, price: String(native.price) });

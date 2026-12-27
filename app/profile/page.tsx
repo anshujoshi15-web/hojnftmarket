@@ -437,7 +437,7 @@ function WalletProfile({ address }: { address: Address | undefined }) {
       const complete = await Promise.all([false, true].map(async legacy => {
         const key = `${chainId}:${legacy}`;
         try {
-          const response = await fetch(`/api/indexer?view=profile&chainId=${chainId}${legacy ? "&legacy=1" : ""}${fresh ? "&fresh=1" : ""}`, {
+          const response = await fetch(`/api/indexer?tokens=1&view=profile&chainId=${chainId}${legacy ? "&legacy=1" : ""}${fresh ? "&fresh=1" : ""}`, {
             signal: AbortSignal.any([controller.signal, AbortSignal.timeout(45_000)]),
           });
           if (controller.signal.aborted) return false;

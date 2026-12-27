@@ -32,6 +32,7 @@ type NftMetadata = {
 type ListedNft = NftMetadata & { listing: IndexedListing };
 
 type IndexedListing = {
+  currency?: "WETH";
   id: string;
   chainId: MarketplaceChainId;
   nftAddress: `0x${string}`;
@@ -136,7 +137,7 @@ export default function CollectionPage({ params }: { params: Promise<{ chainId: 
     catch { maxPriceInvalid = true; }
   }
   const sweepListings = [...allListings]
-    .filter(listing => !listing.legacy && listing.tokenType !== "ERC-1155" && BigInt(listing.price) > 0n)
+    .filter(listing => !listing.currency && !listing.legacy && listing.tokenType !== "ERC-1155" && BigInt(listing.price) > 0n)
     .filter(listing => !maxPriceInvalid && (maxPriceWei === null || BigInt(listing.price) <= maxPriceWei))
     .sort((a, b) => BigInt(a.price) < BigInt(b.price) ? -1 : BigInt(a.price) > BigInt(b.price) ? 1 : 0);
   const sweepCount = Math.min(Math.max(1, sweepQuantity), sweepListings.length);
@@ -196,8 +197,8 @@ export default function CollectionPage({ params }: { params: Promise<{ chainId: 
         console.log(`Loading collection data for contract ${contract} on chain ${chainId}`);
 
         // Load indexer data
-        const sources=await Promise.allSettled((chainId===5042?[false,true]:[false]).map(async legacy=>{
-          const response=await fetch(`/api/indexer?chainId=${chainId}${legacy?"&legacy=1":""}`);
+        const sources=await Promise.allSettled(((chainId===5042||chainId===137)?[false,true]:[false]).map(async legacy=>{
+          const response=await fetch(`/api/indexer?tokens=1&chainId=${chainId}${legacy?"&legacy=1":""}`);
           if(!response.ok)throw new Error("Marketplace index unavailable");
           const data=await response.json() as IndexerResponse;
           return {...data,listings:data.listings.map(item=>({...item,legacy}))};
@@ -207,7 +208,7 @@ export default function CollectionPage({ params }: { params: Promise<{ chainId: 
           listings:available.flatMap(data=>data.listings),
           activity:available.flatMap(data=>data.activity),
           collections:available.flatMap(data=>data.collections??[]),
-          sync:{caughtUp:available.length===(chainId===5042?2:1)&&available.every(data=>data.sync?.caughtUp)},
+          sync:{caughtUp:available.length===((chainId===5042||chainId===137)?2:1)&&available.every(data=>data.sync?.caughtUp)},
           syncError:available.find(data=>data.syncError)?.syncError??null,
         }:null;
 
@@ -234,11 +235,12 @@ export default function CollectionPage({ params }: { params: Promise<{ chainId: 
 
           // Calculate collection stats
           setFloorComplete(Boolean(indexerData.sync?.caughtUp && !indexerData.syncError));
-          const floorPrice = collectionListings.length > 0
-            ? collectionListings.reduce((min: bigint, l: IndexedListing) => {
+          const nativeListings = collectionListings.filter(item=>!item.currency);
+          const floorPrice = nativeListings.length > 0
+            ? nativeListings.reduce((min: bigint, l: IndexedListing) => {
                 const price = BigInt(l.price);
                 return price < min ? price : min;
-              }, BigInt(collectionListings[0].price))
+              }, BigInt(nativeListings[0].price))
             : 0n;
 
           const totalVolume = collectionActivity
@@ -594,7 +596,7 @@ export default function CollectionPage({ params }: { params: Promise<{ chainId: 
               </>}
 
               {/* Sweep Floor Section */}
-              {activeTab === "items" && allListings.some(listing => !listing.legacy && listing.tokenType !== "ERC-1155" && BigInt(listing.price) > 0n) && (
+              {activeTab === "items" && allListings.some(listing => !listing.currency && !listing.legacy && listing.tokenType !== "ERC-1155" && BigInt(listing.price) > 0n) && (
                 <details className="royal-sweep-floor opensea-style">
                   <summary>Sweep floor</summary>
                   <p>Select the lowest priced listings to review in your cart.</p>
@@ -663,7 +665,7 @@ export default function CollectionPage({ params }: { params: Promise<{ chainId: 
                                 <strong>{nftDisplayName(nft.name, nft.collection || collectionData?.name, listing.tokenId)}</strong>
                               </div>
                               <div className="royal-nft-price">
-                                <span>{formatEther(BigInt(listing.price))} {chain.currency}<UsdEstimate wei={listing.price} currency={chain.currency}/></span>
+                                <span>{formatEther(BigInt(listing.price))} {listing.currency ?? chain.currency}<UsdEstimate wei={listing.price} currency={listing.currency ?? chain.currency}/></span>
                               </div>
                               {lastSale && (
                                 <div className="royal-nft-last-sale">

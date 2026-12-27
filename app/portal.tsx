@@ -28,7 +28,7 @@ import { NftCardVideo } from "./components/nft-card-video";
 import { UsdEstimate } from "./components/usd-estimate";
 
 type View = "market" | "activity" | "account" | "protocol";
-type Listing = { legacy?:boolean; id:string; chainId:MarketplaceChainId; nftAddress:`0x${string}`; tokenId:string; seller:`0x${string}`; price:string; transactionHash:`0x${string}`; updatedBlock:number; tokenType?:"ERC-721"|"ERC-1155"; quantity?:string };
+type Listing = { currency?:"WETH"; legacy?:boolean; id:string; chainId:MarketplaceChainId; nftAddress:`0x${string}`; tokenId:string; seller:`0x${string}`; price:string; transactionHash:`0x${string}`; updatedBlock:number; tokenType?:"ERC-721"|"ERC-1155"; quantity?:string };
 type Activity = { id:string; chainId:MarketplaceChainId; eventType:string; nftAddress:`0x${string}`|null; tokenId:string|null; seller:`0x${string}`|null; buyer:`0x${string}`|null; price:string|null; marketplaceFee?:string|null; royaltyAmount?:string|null; transactionHash:`0x${string}`; blockNumber:number };
 type CollectionSummary = { chainId:MarketplaceChainId; nftAddress:string; floorPrice:string; listingCount:number; latestBlock:number; sampleTokenId:string };
 type IndexerData = { stale?:boolean; chainId:MarketplaceChainId; chain:string; currency:string; explorerUrl:string; configured:boolean; marketplaceAddress?:`0x${string}`; legacyMarketplaceAddress?:`0x${string}`|null; listings:Listing[]; collections?:CollectionSummary[]; activity:Activity[]; sync?:{caughtUp:boolean}|null; syncError?:string|null };
@@ -403,7 +403,7 @@ export function MarketView({data,loading,account,advancedMarketplace,legacy,onBu
           {shown.slice(0,visibleCount).map(item=>{
             const network=getMarketplaceChain(item.chainId);
             const earlier=item.legacy??legacy;
-            return <MarketListingCard key={`${item.chainId}:${earlier}:${item.id}`} item={item} currency={network.currency} chain={network.name} legacy={earlier}
+            return <MarketListingCard key={`${item.chainId}:${earlier}:${item.id}`} item={item} currency={item.currency ?? network.currency} chain={network.name} legacy={earlier}
               onMetadata={remember} account={account} onBuy={combined?undefined:()=>onBuy(item)} inCart={combined?combinedCart[combinedCartKey(item)]?.includes(item.id)??false:cartIds.includes(item.id)} onToggleCart={()=>combined?toggleCombinedCart(item):toggleCart(item)}/>;
           })}
         </div><div ref={moreRef}/>{shown.length>visibleCount&&<button type="button" className="royal-view-all" onClick={()=>setVisibleCount(count=>count+24)}>Show more NFTs ({visibleCount} of {shown.length})</button>}</>:<div className="market-no-results"><Search size={24}/><h2>{loading?"Loading listings…":data.syncError&&!data.listings.length?"Listings could not be fully loaded":data.configured?data.listings.length?"No matching NFTs":"No active listings on this network":getMarketplaceChain(data.chainId).marketplaceStatus==="live"?`${data.chain} listings unavailable`:`${data.chain} marketplace coming soon`}</h2><p>{loading?"Reading the latest marketplace listings.":(data.listings.length?"Try a different search or collection filter.":data.syncError??(data.configured?"Choose another network or check back when an owner lists an NFT.":getMarketplaceChain(data.chainId).marketplaceStatus==="live"?"Marketplace configuration could not be loaded. Please retry.":"Trading will open after the marketplace contract is deployed."))}</p>{!loading&&data.syncError&&!data.listings.length&&onRetry?<button type="button" onClick={onRetry}>Retry listings</button>:data.listings.length>0&&<button type="button" onClick={clearFilters}>Clear filters</button>}</div>}
@@ -442,9 +442,9 @@ function MarketListingCard({item,currency,chain,legacy,account,onBuy,inCart,onTo
       <small>{nft?.collection??short(item.nftAddress)}</small>
       <div className="market-card-price"><span className="market-chain-badge" data-chain={item.chainId}>{chain}</span><strong>{formatEther(BigInt(item.price))} {currency}{item.tokenType==="ERC-1155"&&" / edition"}<UsdEstimate wei={item.price} currency={currency}/></strong></div>
       <div className="market-card-actions market-visible-actions">
-        {BigInt(item.price)>0n&&!isSeller&&(!onBuy||item.tokenType==="ERC-1155"?<Link className="nft-card-buy-now" href={href}>Buy now <ArrowUpRight size={15}/></Link>:account?<button className="nft-card-buy-now" onClick={onBuy}>Buy now <ArrowUpRight size={15}/></button>:<ConnectButton.Custom>{({openConnectModal})=><button className="nft-card-buy-now" onClick={openConnectModal}>Buy now <ArrowUpRight size={15}/></button>}</ConnectButton.Custom>)}
+        {BigInt(item.price)>0n&&!isSeller&&(!onBuy||item.currency||item.tokenType==="ERC-1155"?<Link className="nft-card-buy-now" href={href}>Buy now <ArrowUpRight size={15}/></Link>:account?<button className="nft-card-buy-now" onClick={onBuy}>Buy now <ArrowUpRight size={15}/></button>:<ConnectButton.Custom>{({openConnectModal})=><button className="nft-card-buy-now" onClick={openConnectModal}>Buy now <ArrowUpRight size={15}/></button>}</ConnectButton.Custom>)}
         <button className="market-preview-button" onClick={()=>previewRef.current?.showModal()} aria-label={`Preview ${nft?.name??`token ${item.tokenId}`}`}>Quick look</button>
-        {onToggleCart&&item.tokenType!=="ERC-1155"&&<button className={inCart?"active":""} onClick={onToggleCart} aria-label={inCart?"Remove from cart":"Add to cart"}><ShoppingCart size={14}/>{inCart?"Added":"Add"}</button>}
+        {onToggleCart&&!item.currency&&item.tokenType!=="ERC-1155"&&<button className={inCart?"active":""} onClick={onToggleCart} aria-label={inCart?"Remove from cart":"Add to cart"}><ShoppingCart size={14}/>{inCart?"Added":"Add"}</button>}
       </div>
     </div>
   </article>

@@ -1,5 +1,6 @@
 "use client";
 
+import { deadline, ExpiryField, ExpiryLabel } from "@/app/components/listing-expiry";
 import { useState } from "react";
 import { ShoppingCart, Tag, Wallet, X } from "lucide-react";
 import { ConnectButton } from "@rainbow-me/rainbowkit";
@@ -15,6 +16,7 @@ type Edition={seller:Address;price:string;quantity?:string;tokenType?:string};
 export function EditionTrading({chainId,market,nft,tokenId,listings,offers=[],collectionFloorWei,completeFloor,onChanged}:{chainId:MarketplaceChainId;market:Address;nft:Address;tokenId:bigint;listings:Edition[];offers?:IndexedOffer[];collectionFloorWei:bigint|null;completeFloor:boolean;onChanged:()=>void}){
   const {address}=useAccount(),client=usePublicClient({chainId}),tx=useMarketplaceTransaction(chainId);
   const chain=getMarketplaceChain(chainId);
+  const [expiry,setExpiry]=useState("");
   const [quantity,setQuantity]=useState("1"),[price,setPrice]=useState(""),[buyQuantities,setBuyQuantities]=useState<Record<string,string>>({});
   const [showListModal,setShowListModal]=useState(false);
   const [offerQuantity,setOfferQuantity]=useState("1"),[offerAmount,setOfferAmount]=useState("");
@@ -36,13 +38,15 @@ export function EditionTrading({chainId,market,nft,tokenId,listings,offers=[],co
   async function list(){
     if(!address||!client||!supported||units<=0n||amount<=0n||units*amount>maxUint256)return;
     const ok=await tx.run(own.data?.quantity?"Edition listing update":"Edition listing",async send=>{
+      const end=deadline(expiry,version);
       const [held,approved]=await Promise.all([
         client.readContract({address:nft,abi:erc1155Abi,functionName:"balanceOf",args:[address,tokenId]}),
         client.readContract({address:nft,abi:erc1155Abi,functionName:"isApprovedForAll",args:[address,market]}),
       ]);
       if(units>held)throw new Error("You do not own enough editions for this quantity.");
       if(!approved)await send({address:nft,abi:erc1155Abi,functionName:"setApprovalForAll",args:[market,true]},"Collection approval");
-      await send({address:market,abi:marketplaceAbi,functionName:"listEdition",args:[nft,tokenId,units,amount]});
+      if(end) await send({address:market,abi:marketplaceAbi,functionName:"listTimedEdition",args:[nft,tokenId,units,amount,end]});
+      else await send({address:market,abi:marketplaceAbi,functionName:"listEdition",args:[nft,tokenId,units,amount]});
     });if(ok){setShowListModal(false);refresh();}
   }
   async function cancel(){
@@ -94,9 +98,9 @@ export function EditionTrading({chainId,market,nft,tokenId,listings,offers=[],co
         {address&&balance.data!==undefined&&balance.data>0n?<button disabled={tx.pending} onClick={()=>{if(own.data?.quantity){setQuantity(String(own.data.quantity));setPrice(formatEther(own.data.unitPrice));}setShowListModal(true);}}>{own.data?.quantity?"Change listing":"List for sale"} <Tag size={16}/></button>:!address?<ConnectButton.Custom>{({openConnectModal})=><button onClick={openConnectModal}>Connect wallet <Wallet size={16}/></button>}</ConnectButton.Custom>:null}
         {!!own.data?.quantity&&<button className="royal-secondary-action" disabled={tx.pending} onClick={()=>void cancel()}>Cancel listing</button>}
       </div>
-      {!!own.data?.quantity&&<p>Your listing: {String(own.data.quantity)} edition{own.data.quantity===1n?"":"s"} at {formatEther(own.data.unitPrice)} {chain.currency} each.</p>}
+      {!!own.data?.quantity&&<p>Your listing: {String(own.data.quantity)} edition{own.data.quantity===1n?"":"s"} at {formatEther(own.data.unitPrice)} {chain.currency} each.<ExpiryLabel version={version} market={market} chainId={chainId} nft={nft} id={tokenId} seller={address!} kind={2}/></p>}
       {available.length>0?<div className="edition-available"><p>House of Joshi · {chain.name}. Your wallet shows the total including network gas. No token approval is needed to buy.</p>{available.map(item=>{const buyQuantity = buyQuantities[item.seller] ?? "1"; const purchaseUnits = parseQuantity(buyQuantity); return <div className="edition-offer" key={item.seller}>
-        <p>{item.seller.slice(0,6)}…{item.seller.slice(-4)} · {item.quantity} available<br/>{formatEther(BigInt(item.price))} {chain.currency} per edition <UsdEstimate wei={item.price} currency={chain.currency}/></p>
+        <p>{item.seller.slice(0,6)}…{item.seller.slice(-4)} · {item.quantity} available<br/>{formatEther(BigInt(item.price))} {chain.currency} per edition <UsdEstimate wei={item.price} currency={chain.currency}/><ExpiryLabel version={version} market={market} chainId={chainId} nft={nft} id={tokenId} seller={item.seller} kind={2}/></p>
         <label>Quantity to buy<input type="number" min={1} max={item.quantity} step={1} value={buyQuantity} onChange={event=>setBuyQuantities(current => ({...current, [item.seller]: event.target.value}))}/></label>
         <p>{purchaseUnits > 0n && purchaseUnits <= BigInt(item.quantity ?? "0") ? `Total before gas: ${formatEther(purchaseUnits * BigInt(item.price))} ${chain.currency}` : `Choose between 1 and ${item.quantity} editions.`}</p>
         {address?<button disabled={tx.pending||purchaseUnits<=0n||purchaseUnits>BigInt(item.quantity??"0")} onClick={()=>void buy(item)}>Buy now · {formatEther(purchaseUnits*BigInt(item.price))} {chain.currency} <ShoppingCart size={15}/></button>:<ConnectButton.Custom>{({openConnectModal})=><button onClick={openConnectModal}>Connect to buy</button>}</ConnectButton.Custom>}
@@ -114,6 +118,7 @@ export function EditionTrading({chainId,market,nft,tokenId,listings,offers=[],co
         <form className="royal-modal-content edition-list-form" onSubmit={event=>{event.preventDefault();void list();}}>
           <p>You own {balance.data?.toString()??"…"} editions. Set a quantity and price per edition.</p>
           <label>Quantity to list<input inputMode="numeric" value={quantity} onChange={event=>setQuantity(event.target.value)}/></label>
+          <ExpiryField market={market} chainId={chainId} value={expiry} change={setExpiry}/>
           <label>Price per edition ({chain.currency})<input inputMode="decimal" value={price} onChange={event=>setPrice(event.target.value)}/></label>
           {belowFloor&&<p className="listing-below-floor-alert" role="alert">Your price per edition is below the {completeFloor?"current marketplace floor":"lowest listing currently observed"} of {formatEther(collectionFloorWei)} {chain.currency}. Review it before listing.</p>}
           <div className="royal-fee-info"><div className="royal-fee-row"><span>Total if all sell</span><strong>{formatEther(units*amount)} {chain.currency}</strong></div><div className="royal-fee-row"><span>Marketplace fee on sale</span><strong>2% plus applicable creator royalties</strong></div></div>

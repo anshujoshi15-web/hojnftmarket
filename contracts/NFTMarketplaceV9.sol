@@ -7,7 +7,7 @@ import {HOJNFTMarketplaceV8} from "./NFTMarketplaceV8.sol";
 contract HOJNFTMarketplaceV9 is HOJNFTMarketplaceV8 {
     constructor(address treasury) HOJNFTMarketplaceV8(treasury) {}
 
-    function marketplaceVersion() external pure override returns (uint256) { return 9; }
+    function marketplaceVersion() external pure virtual override returns (uint256) { return 9; }
 
     function batchListTokenItems(
         address nftAddress,

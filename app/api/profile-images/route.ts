@@ -1,3 +1,4 @@
+import { siteOrigin } from "@/lib/aura-discovery";
 import { env } from "@runtime-env";
 import { isAddress, isHex, verifyMessage } from "viem";
 import { maxProfileBytes, profileMessage, type Pictures } from "@/lib/profile-images";
@@ -36,8 +37,11 @@ function validImage(value: unknown) {
 }
 
 export async function POST(request: Request) {
-  const origin = new URL(request.url).origin;
-  if (request.headers.get("origin") !== origin) return reply({error:"Invalid origin"},403);
+  // HTTPS may terminate at the proxy. Verify the exact origin the wallet signed.
+  const origin = request.headers.get("origin");
+  if (!origin || origin === "null" || (origin !== siteOrigin && origin !== new URL(request.url).origin)) {
+    return reply({error:"Invalid origin"},403);
+  }
   const reader = request.body?.getReader();
   if (!reader) return reply({error:"Missing body"},400);
   let images: Pictures, wallet: string, revision: number;

@@ -47,6 +47,7 @@ contract HOJNFTMarketplaceV6 is HOJNFTMarketplace {
 
         TokenListing memory previous = tokenListings[nftAddress][tokenId];
         if (previous.price != 0) emit TokenItemCanceled(nftAddress, tokenId, previous.paymentToken, previous.seller);
+        _clearDeadline(nftAddress, tokenId, 1, msg.sender);
         tokenListings[nftAddress][tokenId] = TokenListing(msg.sender, paymentToken, price);
         emit TokenItemListed(nftAddress, tokenId, paymentToken, msg.sender, price);
     }
@@ -62,6 +63,7 @@ contract HOJNFTMarketplaceV6 is HOJNFTMarketplace {
     function buyTokenItem(address nftAddress, uint256 tokenId, address expectedPaymentToken, uint256 expectedPrice) external nonReentrant {
         TokenListing memory listing = tokenListings[nftAddress][tokenId];
         if (listing.price == 0) revert NotListed();
+        if (_expired(nftAddress, tokenId, 1, listing.seller)) revert NotListed();
         if (listing.paymentToken != expectedPaymentToken || listing.price != expectedPrice) revert PriceChanged();
         if (!allowedPaymentTokens[listing.paymentToken]) revert PaymentTokenNotAllowed();
         IERC721 nft = IERC721(nftAddress);
@@ -85,6 +87,8 @@ contract HOJNFTMarketplaceV6 is HOJNFTMarketplace {
     }
 
     function getTokenListing(address nftAddress, uint256 tokenId) external view returns (TokenListing memory) {
-        return tokenListings[nftAddress][tokenId];
+        TokenListing memory item = tokenListings[nftAddress][tokenId];
+        if (_expired(nftAddress, tokenId, 1, item.seller)) return TokenListing(address(0), address(0), 0);
+        return item;
     }
 }

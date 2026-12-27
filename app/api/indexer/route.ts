@@ -66,12 +66,14 @@ export async function GET(request:Request){
     });
     return Response.json({ ...base, configured: true, marketplaceAddress: market, listings: checked.filter(item => item !== null), issues, activity: [], sync: { caughtUp: true } }, { headers: { "cache-control": "no-store" } });
   }
-  const summaryKey = `${query.get("view")}:${chainId}:${selected.address.toLowerCase()}:${selected.deployBlock}:${legacy}`;
+  const includeTokens=query.get("tokens")==="1";
+  const summaryKey = `${includeTokens}:${query.get("view")}:${chainId}:${selected.address.toLowerCase()}:${selected.deployBlock}:${legacy}`;
   const summaryView = discoverOnly || rankingsOnly || profileOnly;
   const cached = summaryView && !fresh ? summaryCache.get(summaryKey) : undefined;
   if (cached && cached.expires > Date.now()) return new Response(cached.body, { headers: summaryHeaders });
   try{
-    const result=await loadMarketplaceIndex(selected,runtime.DB,summaryView&&!fresh);
+    const index=await loadMarketplaceIndex(selected,runtime.DB,summaryView&&!fresh);
+    const result=includeTokens?{...index,listings:[...index.listings,...(index.tokenListings??[])]}:index;
     const healthy = !result.stale && !result.syncError && result.sync.caughtUp;
     function summaryResponse(body: string) {
       if (healthy) {
@@ -106,7 +108,7 @@ export async function GET(request:Request){
     if(discoverOnly){
       const body = JSON.stringify({
         chainId,configured:true,legacy,stale:result.stale,verifiedAt:result.verifiedAt,collections:result.collections,
-        listings:result.listings.map(({id,chainId,nftAddress,tokenId,seller,price,transactionHash,createdBlock,updatedBlock,listedAt,tokenType,quantity})=>({id,chainId,nftAddress,tokenId,seller,price,transactionHash,createdBlock,updatedBlock,listedAt,tokenType,quantity,legacy})),
+        listings:result.listings.map(({id,chainId,nftAddress,tokenId,seller,price,transactionHash,createdBlock,updatedBlock,listedAt,tokenType,quantity,currency})=>({id,chainId,nftAddress,tokenId,seller,price,transactionHash,createdBlock,updatedBlock,listedAt,tokenType,quantity,currency,legacy})),
         activity:result.activity.filter(item=>item.eventType==="sold"||item.eventType==="offer_accepted").slice(0,20).map(({id,chainId,eventType,nftAddress,tokenId,seller,buyer,price,transactionHash,blockNumber,logIndex,timestamp})=>({id,chainId,eventType,nftAddress,tokenId,seller,buyer,price,transactionHash,blockNumber,logIndex,timestamp})),
         sync:{caughtUp:result.sync.caughtUp},syncError:result.syncError,
       });
@@ -115,7 +117,7 @@ export async function GET(request:Request){
     if(listingsOnly){
       return Response.json({
         chainId,stale:result.stale,syncError:result.syncError,
-        listings:result.listings.map(({id,chainId,nftAddress,tokenId,price})=>({id,chainId,nftAddress,tokenId,price,legacy})),
+        listings:result.listings.map(({id,chainId,nftAddress,tokenId,price,currency})=>({id,chainId,nftAddress,tokenId,price,currency,legacy})),
       },{headers:{"cache-control":"public, max-age=0, s-maxage=30, stale-while-revalidate=30"}});
     }
     return Response.json({...base,configured:true,marketplaceAddress:selected.address,legacyMarketplaceAddress:old?.address??null,...result},{headers:{"cache-control":"public, max-age=0, s-maxage=15, stale-while-revalidate=30"}});

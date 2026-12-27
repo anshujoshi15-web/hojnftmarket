@@ -21,11 +21,12 @@ contract NFTMarketplaceV4 is NFTMarketplace {
     function marketplaceVersion() external pure virtual override returns (uint256) { return 4; }
 
     /// @dev Also updates the seller's existing listing atomically.
-    function listEdition(address nftAddress, uint256 tokenId, uint256 quantity, uint256 unitPrice) external {
+    function listEdition(address nftAddress, uint256 tokenId, uint256 quantity, uint256 unitPrice) public {
         if (!IERC165(nftAddress).supportsInterface(type(IERC1155).interfaceId)) revert UnsupportedToken();
         if (quantity == 0 || IERC1155(nftAddress).balanceOf(msg.sender, tokenId) < quantity) revert InvalidQuantity();
         if (unitPrice == 0) revert PriceMustBeAboveZero();
         if (!IERC1155(nftAddress).isApprovedForAll(msg.sender, address(this))) revert MarketplaceNotApproved();
+        _clearDeadline(nftAddress, tokenId, 2, msg.sender);
         editions[nftAddress][tokenId][msg.sender] = EditionListing(quantity, unitPrice);
         emit EditionListed(msg.sender, nftAddress, tokenId, quantity, unitPrice);
     }
@@ -38,6 +39,7 @@ contract NFTMarketplaceV4 is NFTMarketplace {
 
     function buyEdition(address nftAddress, uint256 tokenId, address seller, uint256 quantity, uint256 expectedUnitPrice) external payable nonReentrant {
         EditionListing storage listing = editions[nftAddress][tokenId][seller];
+        if (_expired(nftAddress, tokenId, 2, seller)) revert NotListed();
         if (listing.quantity == 0) revert NotListed();
         if (quantity == 0 || quantity > listing.quantity) revert InvalidQuantity();
         if (listing.unitPrice != expectedUnitPrice) revert PriceChanged();
@@ -54,6 +56,7 @@ contract NFTMarketplaceV4 is NFTMarketplace {
     }
 
     function getEditionListing(address nftAddress, uint256 tokenId, address seller) external view returns (EditionListing memory) {
+        if (_expired(nftAddress, tokenId, 2, seller)) return EditionListing(0, 0);
         return editions[nftAddress][tokenId][seller];
     }
 }

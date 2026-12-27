@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { formatEther } from "viem";
 
 type Work = { tokenId: string; name: string; imageUrl: string; description?: string; traits?: { type: string; value: string }[] };
-type Listing = { nftAddress: string; tokenId: string; price: string; legacy?: boolean };
+type Listing = { currency?: "WETH"; nftAddress: string; tokenId: string; price: string; legacy?: boolean };
 
 export function ExhibitionWorks({ contract }: { contract: string }) {
   const [works, setWorks] = useState<Work[]>();
@@ -48,14 +48,15 @@ export function ExhibitionWorks({ contract }: { contract: string }) {
     }
     async function checkListings() {
       try {
-        const results = await Promise.all([false, true].map(async legacy => {
-          const response = await fetch(`/api/indexer?chainId=137&view=listings${legacy ? "&legacy=1" : ""}`, { cache: "no-store", signal: controller.signal });
-          if (legacy && response.status === 404) return [];
+        const results = await Promise.allSettled([false, true].map(async legacy => {
+          const response = await fetch(`/api/indexer?tokens=1&chainId=137&view=listings${legacy ? "&legacy=1" : ""}`, { cache: "no-store", signal: controller.signal });
+          if (legacy && response.status === 404) return null;
           const data = await response.json() as { listings?: Listing[]; stale?: boolean; syncError?: string };
-          if (!response.ok || data.stale || data.syncError || !Array.isArray(data.listings)) throw new Error("Listings unavailable");
+          if (!response.ok || data.stale || !Array.isArray(data.listings) || (data.syncError && !data.listings.length)) throw new Error("Listings unavailable");
           return data.listings.filter(item => item.nftAddress.toLowerCase() === contract.toLowerCase() && /^\d+$/.test(item.price) && BigInt(item.price) > 0n);
         }));
-        if (!controller.signal.aborted) setListings(results.flat());
+        const verified = results.flatMap(result => result.status==="fulfilled" && result.value ? result.value : []);
+        if (!controller.signal.aborted) setListings(!verified.length && results.some(r=>r.status==="rejected") ? null : verified);
       } catch {
         if (!controller.signal.aborted) setListings(null);
       }
@@ -118,7 +119,7 @@ export function ExhibitionWorks({ contract }: { contract: string }) {
   const byToken = new Map<string, Listing>();
   for (const item of listings ?? []) {
     const known = byToken.get(item.tokenId);
-    if (!known || BigInt(item.price) < BigInt(known.price)) byToken.set(item.tokenId, item);
+    if (!known || (known.currency===item.currency && BigInt(item.price) < BigInt(known.price))) byToken.set(item.tokenId, item);
   }
   const artwork = new Map(works.map(work => [work.tokenId, work]));
   const source = listedOnly ? [...byToken.keys()].map(tokenId => artwork.get(tokenId) ?? {
@@ -149,7 +150,7 @@ export function ExhibitionWorks({ contract }: { contract: string }) {
           <Image src={work.imageUrl} alt="" width={480} height={480} unoptimized className="aura-exhibition-art" />
         </button>
         <div className="aura-guide-card-copy"><h2>{work.name}</h2>
-          {listing && <p>Listed at {formatEther(BigInt(listing.price))} POL</p>}
+          {listing && <p>Listed at {formatEther(BigInt(listing.price))} {listing.currency ?? "POL"}</p>}
           <Link href={itemHref(work)}>View NFT →</Link>
         </div>
       </article>;

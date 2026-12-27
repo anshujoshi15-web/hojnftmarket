@@ -63,8 +63,12 @@ contract NFTMarketplace is ReentrancyGuard {
 
     function marketplaceVersion() external pure virtual returns (uint256) { return 3; }
 
+    function _expired(address, uint256, uint8, address) internal view virtual returns (bool) { return false; }
+    function _clearDeadline(address, uint256, uint8, address) internal virtual {}
+
     function updateListing(address nftAddress, uint256 tokenId, uint256 price) external {
         Listing storage listing = s_listings[nftAddress][tokenId];
+        if (_expired(nftAddress, tokenId, 0, listing.seller)) revert NotListed();
         if (listing.price == 0) revert NotListed();
         if (listing.seller != msg.sender) revert NotSeller();
         if (price == 0) revert PriceMustBeAboveZero();
@@ -87,9 +91,10 @@ contract NFTMarketplace is ReentrancyGuard {
         // the previous seller to cancel an obsolete listing.
         Listing memory previous = s_listings[nftAddress][tokenId];
         if (previous.price != 0) {
-            if (previous.seller == seller) revert AlreadyListed();
+            if (previous.seller == seller && !_expired(nftAddress, tokenId, 0, seller)) revert AlreadyListed();
             emit ItemCanceled(previous.seller, nftAddress, tokenId);
         }
+        _clearDeadline(nftAddress, tokenId, 0, seller);
         s_listings[nftAddress][tokenId] = Listing(seller, price);
         emit ItemListed(seller, nftAddress, tokenId, price);
     }
@@ -158,6 +163,7 @@ contract NFTMarketplace is ReentrancyGuard {
     }
 
     function _settleListing(address nftAddress, uint256 tokenId, Listing memory listing, address buyer) internal {
+        if (_expired(nftAddress, tokenId, 0, listing.seller)) revert NotListed();
 
         IERC721 nft = IERC721(nftAddress);
         if (nft.ownerOf(tokenId) != listing.seller) revert ListingNoLongerValid();
@@ -194,7 +200,9 @@ contract NFTMarketplace is ReentrancyGuard {
     }
 
     function getListing(address nftAddress, uint256 tokenId) external view returns (Listing memory) {
-        return s_listings[nftAddress][tokenId];
+        Listing memory item = s_listings[nftAddress][tokenId];
+        if (_expired(nftAddress, tokenId, 0, item.seller)) return Listing(address(0), 0);
+        return item;
     }
 
     function getProceeds(address recipient) external view returns (uint256) {
