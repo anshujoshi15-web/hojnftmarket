@@ -1,10 +1,11 @@
 "use client";
 
+import { checkPolygonWeth } from "@/lib/check-polygon-weth";
 import { prepareWethBatch } from "@/lib/polygon-weth-batch";
 import { announceMarketplaceUpdate } from "@/lib/marketplace-refresh";
 import { loadListingMarketplace } from "@/lib/prepare-listing";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { erc721Abi, formatEther, isAddress, type Address } from "viem";
 import { useAccount, useConfig, usePublicClient } from "wagmi";
 import {
@@ -65,30 +66,37 @@ export function ProfileListingFlow({
   const [receipts, setReceipts] = useState<string[]>([]);
   const [weth, setWeth] = useState(false);
   const currency = weth ? "WETH" : chain.currency;
-  const [wethAllowed, setWethAllowed] = useState<boolean | null>(null);
+  const [wethAllowed, setWethAllowed] = useState<boolean | null | "error">(
+    null,
+  );
+  const [checkAttempt, retryCheck] = useState(0);
+  const readWeth = useCallback(
+    async (market: Address) => {
+      if (!client) throw new Error("Polygon client unavailable");
+      return client.readContract({
+        address: market,
+        abi: marketplaceAbi,
+        functionName: "allowedPaymentTokens",
+        args: [polygonWeth],
+      });
+    },
+    [client],
+  );
   useEffect(() => {
-    if (!open || chainId !== 137 || !client) return;
+    if (!open || chainId !== 137) return;
     let active = true;
     setWethAllowed(null);
-    void loadListingMarketplace(chainId)
-      .then((market) =>
-        client.readContract({
-          address: market,
-          abi: marketplaceAbi,
-          functionName: "allowedPaymentTokens",
-          args: [polygonWeth],
-        }),
-      )
+    void checkPolygonWeth(readWeth)
       .then((allowed) => {
         if (active) setWethAllowed(allowed);
       })
       .catch(() => {
-        if (active) setWethAllowed(false);
+        if (active) setWethAllowed("error");
       });
     return () => {
       active = false;
     };
-  }, [open, chainId, client]);
+  }, [open, chainId, readWeth, checkAttempt]);
   const [floorPrice, setFloorPrice] = useState<bigint | null>(null);
   const [completeFloor, setCompleteFloor] = useState(false);
   const total = useMemo(() => {
@@ -238,12 +246,7 @@ export function ProfileListingFlow({
         weth &&
         (chainId !== 137 ||
           version < 6n ||
-          !(await client.readContract({
-            address: market,
-            abi: marketplaceAbi,
-            functionName: "allowedPaymentTokens",
-            args: [polygonWeth],
-          })))
+          !(await checkPolygonWeth(readWeth, market)))
       )
         throw new Error(
           "WETH is unavailable on this marketplace. Return to prices to choose POL.",
@@ -520,14 +523,24 @@ export function ProfileListingFlow({
                         </button>
                       ))}
                     </div>
-                    <p>
-                      {weth
-                        ? "One listing transaction. Multiple NFTs require a wallet with atomic batching on Polygon."
-                        : wethAllowed === null
-                          ? "Checking WETH availability…"
+                    <p role="status">
+                      {wethAllowed === null
+                        ? "Checking WETH availability…"
+                        : wethAllowed === "error"
+                          ? "Couldn’t verify Polygon WETH. "
                           : !wethAllowed
-                            ? "WETH is unavailable on this marketplace."
-                            : "Changing currency clears all prices."}
+                            ? "This marketplace has disabled WETH. "
+                            : weth
+                              ? "One listing transaction. Multiple NFTs require a wallet with atomic batching on Polygon."
+                              : "Changing currency clears all prices."}
+                      {(wethAllowed === "error" || wethAllowed === false) && (
+                        <button
+                          type="button"
+                          onClick={() => retryCheck((n) => n + 1)}
+                        >
+                          Retry check
+                        </button>
+                      )}
                     </p>
                   </>
                 )}
