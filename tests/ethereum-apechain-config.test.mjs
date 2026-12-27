@@ -8,7 +8,9 @@ test('new Ethereum and ApeChain deployments are live with matching start blocks'
     const config=chainConfig({},id);
     assert.equal(config.address,address);assert.equal(config.deployBlock,block);assert.equal(config.chain.marketplaceStatus,'live');
   }
-  assert.equal(Object.values(marketplaceChains).filter(chain=>chain.marketplaceStatus==='live').length,9);
+  const liveIds = Object.keys(marketplaceChains).map(Number)
+    .filter(id => marketplaceChains[id].marketplaceStatus === 'live');
+  assert.deepEqual(liveIds, [1, 25, 56, 109, 137, 4663, 5042, 8453, 33139, 7777777]);
 });
 test('empty Ethereum env and old ApeChain deployment migrate to current defaults',()=>{
   assert.equal(chainConfig({ETHEREUM_MARKETPLACE_ADDRESS:'',ETHEREUM_MARKETPLACE_DEPLOY_BLOCK:''},1).deployBlock,'26513170');

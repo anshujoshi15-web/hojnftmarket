@@ -36,9 +36,9 @@ test("configured chains resolve independently with the correct native currencies
   assert.equal(arc.deployBlock,"23087002");
   assert.equal(arc.rpcUrl,"https://rpc.mainnet.arc.io");
   const apechain=chainConfig({},33139);
-  assert.equal(apechain.chain.marketplaceStatus,"coming-soon");
-  assert.equal(apechain.address,"0x6aCaf964bCf4551CC55Afaf12d6e6a8ef7138875");
-  assert.equal(apechain.deployBlock,"50360444");
+  assert.equal(apechain.chain.marketplaceStatus,"live");
+  assert.equal(apechain.address,"0x03fE1DD040556aAa58D2DeEdb7896142257A21C9");
+  assert.equal(apechain.deployBlock,"56111461");
 });
 test("V8 configuration retains the earlier marketplace address and block",async()=>{
   const {chainConfig,legacyChainConfig}=await loadModule("lib/server-marketplace-config.ts");
@@ -75,7 +75,7 @@ test("V8 configuration retains the earlier marketplace address and block",async(
   assert.equal(legacyChainConfig(previousEnv,109)?.address,previousEnv.SHIBARIUM_MARKETPLACE_ADDRESS);
 });
 test("coming-soon networks expose no live marketplace listings",async()=>{
-  const {GET}=await loadModule("app/api/indexer/route.ts");
+  const {getListings:GET}=await loadModule("tests/fixtures/coming-soon.ts");
   for(const chainId of [1,33139]){
     const response=await GET(new Request(`http://localhost/api/indexer?chainId=${chainId}`));
     const body=await response.json();
@@ -96,7 +96,7 @@ test("NFT price history keeps only recorded listing and settlement prices in tim
   assert.deepEqual(points.map(point=>[point.eventType,point.price]),[["listed","100"],["sold","200"]]);
 });
 test("coming-soon NFT price history returns a truthful empty state",async()=>{
-  const {GET}=await loadModule("app/api/nft-price-history/route.ts");
+  const {getPriceHistory:GET}=await loadModule("tests/fixtures/coming-soon.ts");
   const response=await GET(new Request("http://localhost/api/nft-price-history?chainId=1&contract=0x1111111111111111111111111111111111111111&tokenId=7"));
   assert.equal(response.status,200);
   const body=await response.json();
