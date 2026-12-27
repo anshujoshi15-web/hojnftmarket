@@ -1,5 +1,7 @@
 import { parseAbi, parseEther, maxUint256 } from "viem";
 
+export const polygonWeth = "0x7ceB23fD6bC0adD59E62ac25578270cFf1b9f619" as const;
+
 export const marketplaceAbi = parseAbi([
   "function marketplaceVersion() pure returns (uint256)",
   "function HOUSE_TREASURY() view returns (address)",

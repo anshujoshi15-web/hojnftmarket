@@ -20,7 +20,7 @@ import { formatEther, parseEther, erc20Abi, erc1155Abi, zeroAddress, type Addres
 import { useAccount, usePublicClient, useReadContract } from "wagmi";
 import { favoriteId, useFavorite } from "./favorites";
 import { getMarketplaceChain, isMarketplaceChainId, tokenUrl, transactionUrl, type MarketplaceChainId } from "@/lib/marketplace-chains";
-import { marketplaceAbi, parseNativeAmount, type IndexedOffer } from "@/lib/marketplace-abi";
+import { marketplaceAbi, parseNativeAmount, polygonWeth, type IndexedOffer } from "@/lib/marketplace-abi";
 import { inspectListing, loadListingMarketplace } from "@/lib/prepare-listing";
 import { TransactionStatus, useMarketplaceTransaction } from "./components/use-marketplace-transaction";
 import { OffersPanel } from "./components/offers-panel";
@@ -44,7 +44,6 @@ const erc721Abi=[
   {type:"function",name:"approve",stateMutability:"nonpayable",inputs:[{name:"to",type:"address"},{name:"tokenId",type:"uint256"}],outputs:[]},
 ] as const;
 const erc1155SupplyAbi=[{type:"function",name:"totalSupply",stateMutability:"view",inputs:[{name:"id",type:"uint256"}],outputs:[{name:"",type:"uint256"}]}] as const;
-const polygonWeth = "0x7ceB23fD6bC0adD59E62ac25578270cFf1b9f619" as const;
 const short=(value:string)=>`${value.slice(0,6)}…${value.slice(-4)}`;
 
 export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=false}:{chainId:number;contract:string;tokenId:string;returnTo?:"/market"|"/profile";legacy?:boolean}){
