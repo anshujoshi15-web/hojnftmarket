@@ -16,7 +16,7 @@ function normalizeName(name: string | null | undefined) {
   }
 }
 
-export function ProfileWalletIdentity({ address }: { address: Address }) {
+export function ProfileWalletIdentity({ address, customAvatar }: { address: Address; customAvatar?: string }) {
   const { data: ensName } = useEnsName({ address, chainId: 1, query: ensQuery });
   const name = normalizeName(ensName);
   const { data: avatar } = useEnsAvatar({
@@ -26,7 +26,7 @@ export function ProfileWalletIdentity({ address }: { address: Address }) {
   });
   const [failedAvatar, setFailedAvatar] = useState<string>();
   const [copyStatus, setCopyStatus] = useState("");
-  const avatarUrl = avatar?.startsWith("https://") ? avatar : undefined;
+  const avatarUrl = customAvatar ?? (avatar?.startsWith("https://") ? avatar : undefined);
 
   async function copyAddress() {
     try {
@@ -40,7 +40,7 @@ export function ProfileWalletIdentity({ address }: { address: Address }) {
   return <>
     <div className="aura-profile-avatar">
       {avatarUrl && avatarUrl !== failedAvatar
-        ? <img className="aura-profile-ens-avatar" src={avatarUrl} alt={`${name} profile picture`}
+        ? <img className="aura-profile-ens-avatar" src={avatarUrl} alt={`${name ?? address} profile picture`}
             referrerPolicy="no-referrer" onError={() => setFailedAvatar(avatarUrl)} />
         : <span aria-hidden="true">{address.slice(2, 4).toUpperCase()}</span>}
     </div>

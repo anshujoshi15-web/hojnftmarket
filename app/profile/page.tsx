@@ -20,6 +20,7 @@ import { ProfileEditionListingFlow } from "../components/profile-edition-listing
 import { UsdEstimate } from "../components/usd-estimate";
 import { matchesNftQuery } from "@/lib/nft-search";
 import { useBrowseSnapshot } from "../components/browse-history";
+import { ProfileImages } from "../components/profile-images";
 import { ProfileWalletIdentity } from "../components/profile-wallet-identity";
 import { NftCardVideo } from "../components/nft-card-video";
 
@@ -669,27 +670,29 @@ function WalletProfile({ address }: { address: Address | undefined }) {
   }
 
   return (
-    <main className={`royal-page aura-profile-page profile-density-${density}`}><div className="aura-profile-cover" aria-hidden="true"/>
-      <section className="royal-profile-header">
-        <div className="royal-profile-info">
-          <ProfileWalletIdentity address={address}/>
-          <Link href="/wallet" className="hoj-profile-withdraw-link">Wallet & proceeds <ArrowUpRight size={15}/></Link>
-        </div>
-        <div className="royal-profile-stats">
-          <div>
-            <strong>{walletNfts.length}</strong>
-            <span>NFTs</span>
-          </div>
-          <div>
-            <strong>{listings.length}</strong>
-            <span>Listed</span>
-          </div>
-          <div>
-            <strong>{activity.length}</strong>
-            <span>Activity</span>
-          </div>
-        </div>
-      </section>
+    <main className={`royal-page aura-profile-page profile-density-${density}`}>
+      <ProfileImages key={address} address={address}>{avatar => (
+          <section className="royal-profile-header">
+            <div className="royal-profile-info">
+              <ProfileWalletIdentity address={address} customAvatar={avatar}/>
+              <Link href="/wallet" className="hoj-profile-withdraw-link">Wallet & proceeds <ArrowUpRight size={15}/></Link>
+            </div>
+            <div className="royal-profile-stats">
+              <div>
+                <strong>{walletNfts.length}</strong>
+                <span>NFTs</span>
+              </div>
+              <div>
+                <strong>{listings.length}</strong>
+                <span>Listed</span>
+              </div>
+              <div>
+                <strong>{activity.length}</strong>
+                <span>Activity</span>
+              </div>
+            </div>
+          </section>
+      )}</ProfileImages>
 
       <details className="aura-feature-panel aura-profile-seller">
         <summary>Seller tools</summary>

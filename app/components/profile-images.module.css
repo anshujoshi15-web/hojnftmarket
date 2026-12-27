@@ -1,0 +1,33 @@
+.banner::after { pointer-events: none; }
+.banner > img { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; object-fit: cover; }
+.banner .edit, .dialog button, .upload {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  min-height: 40px; padding: 8px 14px; color: var(--aura-text);
+  background: var(--aura-panel); border: 1px solid var(--aura-border);
+  border-radius: 10px; font: 600 13px/1.3 var(--font-sans, sans-serif); cursor: pointer;
+}
+.banner .edit { position: absolute; z-index: 2; right: 12px; bottom: 12px; }
+.dialog {
+  box-sizing: border-box; margin: auto; padding: 20px 20px 0; width: min(520px, 94vw);
+  max-height: 90dvh; overflow: auto; overscroll-behavior: contain;
+  border: 1px solid var(--aura-border); border-radius: 18px; color: var(--aura-text);
+  background: var(--aura-panel); font: 14px/1.5 var(--font-sans, sans-serif);
+}
+.dialog::backdrop { background: #000a; }
+.dialog header, .footer, .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dialog header { justify-content: space-between; }
+.dialog h2 { font: 600 22px/1.2 var(--font-sans, sans-serif); margin: 0; }
+.dialog p { margin: 4px 0 12px; font-size: 13px; color: var(--aura-muted); }
+.dialog section { padding: 14px 0; border-top: 1px solid var(--aura-border); }
+.cover, .avatar { display: grid; place-items: center; overflow: hidden; background: var(--aura-control); color: var(--aura-gold); border-radius: 12px; }
+.cover { aspect-ratio: 3 / 1; }
+.avatar { width: 108px; aspect-ratio: 1; border-radius: 22px; }
+.dialog :is(img, canvas) { display: block; width: 100%; min-width: 0; height: auto; }
+.actions { margin-top: 12px; }
+.upload { position: relative; overflow: hidden; }
+.upload input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.upload:focus-within { outline: 2px solid var(--aura-gold); }
+.slider { display: grid; grid-template-columns: 85px 1fr; align-items: center; font-size: 13px; margin-top: 8px; }
+.slider input { min-width: 0; width: 100%; accent-color: var(--aura-gold); }
+.footer { position: sticky; bottom: 0; justify-content: flex-end; padding: 14px 0; background: var(--aura-panel); border-top: 1px solid var(--aura-border); }
+.dialog .save, .banner .edit:hover, .dialog button:hover, .upload:hover { background: #ecd19a; color: #000; }
