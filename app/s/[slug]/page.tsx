@@ -15,5 +15,5 @@ export async function generateMetadata({params}:Props){
 }
 export default async function Page({params}:Props){
   const row=await read((await params).slug);
-  return <NftPage key={row.slug} chainId={row.chainId} contract={row.contract} tokenId={row.tokenId} legacy={!!row.legacy}/>;
+  return <NftPage key={row.slug} chainId={row.chainId} contract={row.contract} tokenId={row.tokenId}/>;
 }

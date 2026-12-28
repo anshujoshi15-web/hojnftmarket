@@ -79,7 +79,6 @@ export function CollectionsBrowser(){
 
       // Load other chains in background
       const otherChains:Array<{chainId:MarketplaceChainId;legacy:boolean}>=liveChainIds.filter(id=>id!==109).map(chainId=>({chainId,legacy:false}));
-      otherChains.push({chainId:5042,legacy:true});
       const otherResults = await Promise.allSettled(
         otherChains.map(({chainId,legacy})=>fetch(`/api/indexer?chainId=${chainId}&view=discover${legacy?"&legacy=1":""}`).then(response=>response.ok?response.json():Promise.reject()))
       );

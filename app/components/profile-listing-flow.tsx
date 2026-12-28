@@ -334,7 +334,7 @@ export function ProfileListingFlow({
             previous.seller.toLowerCase() === address.toLowerCase()
           )
             throw new Error(
-              `Token #${tokenId} is listed on the earlier marketplace. Cancel it there first.`,
+              `Token #${tokenId} has an open order. Cancel it under Profile → Listings before relisting.`,
             );
         }
       }

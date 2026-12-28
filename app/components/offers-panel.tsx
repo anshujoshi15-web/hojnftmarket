@@ -93,7 +93,7 @@ function OfferControls({nftAddress,tokenId,chainId,onChanged,legacy}:Props&{chai
     <p>Offers deposit {chain.currency} into the marketplace. Cancel an active or expired offer, then withdraw its deposit below. Replacing an offer also makes the previous deposit withdrawable.</p>
     {error&&<p role="alert">{error}</p>}{data?.warning&&<p role="status">{data.warning}</p>}
     {!address&&<ConnectButton.Custom>{({openConnectModal})=><button type="button" onClick={openConnectModal}>Connect wallet</button>}</ConnectButton.Custom>}
-    {nftAddress&&supported&&address&&<form className="royal-make-offer-form" onSubmit={e=>{e.preventDefault();void makeOffer();}}>
+    {!legacy&&nftAddress&&supported&&address&&<form className="royal-make-offer-form" onSubmit={e=>{e.preventDefault();void makeOffer();}}>
       <label>Offer amount ({chain.currency})<input aria-label={`Offer amount (${chain.currency})`} inputMode="decimal" value={amount} onChange={e=>setAmount(e.target.value)} placeholder="0.1"/></label>
       {amount&&value===0n&&<p role="alert">Enter an amount greater than zero with at most 18 decimal places.</p>}
       <label>Expires after<select value={days} onChange={e=>setDays(e.target.value)}>{[1,3,7,14,30].map(day=><option key={day} value={day}>{day} days</option>)}</select></label>
@@ -104,7 +104,7 @@ function OfferControls({nftAddress,tokenId,chainId,onChanged,legacy}:Props&{chai
       const expired=offer.expiresAt<=chainNow,own=offer.buyer.toLowerCase()===address?.toLowerCase(),owner=offer.owner?.toLowerCase()===address?.toLowerCase();
       return <article className="royal-offer-item" key={offer.id}>
         <div><Link href={`/nft/${chainId}/${offer.nftAddress}/${offer.tokenId}`}>NFT #{offer.tokenId}</Link><strong>{formatEther(BigInt(offer.amount))} {chain.currency}</strong><p>From {offer.buyer.slice(0,6)}…{offer.buyer.slice(-4)} · {expired?(own?"Expired — recover your deposit":"Expired"):`Expires ${new Date(offer.expiresAt*1000).toLocaleString()}`}</p></div>
-        {own?<button disabled={tx.pending||!!error} onClick={()=>void cancel(offer)}>{expired?"Recover deposit":"Cancel offer"}</button>:owner&&!expired?<div><small>Up to {formatEther(BigInt(offer.amount) - BigInt(offer.amount) * 200n / 10000n)} {chain.currency} after the 2% marketplace fee, before any creator royalty.</small><button disabled={tx.pending||!!error} onClick={()=>void accept(offer)}>Accept {formatEther(BigInt(offer.amount))} {chain.currency}</button></div>:null}
+        {own?<button disabled={tx.pending||!!error} onClick={()=>void cancel(offer)}>{expired?"Recover deposit":"Cancel offer"}</button>:!legacy&&owner&&!expired?<div><small>Up to {formatEther(BigInt(offer.amount) - BigInt(offer.amount) * 200n / 10000n)} {chain.currency} after the 2% marketplace fee, before any creator royalty.</small><button disabled={tx.pending||!!error} onClick={()=>void accept(offer)}>Accept {formatEther(BigInt(offer.amount))} {chain.currency}</button></div>:null}
       </article>;
     })}</div>}
     {address&&data&&<div className="royal-withdrawal"><h4>Available to withdraw</h4><strong>{formatEther(BigInt(data.proceeds))} {chain.currency}</strong><p>Includes sale proceeds, canceled offers, and replaced offer deposits on {chain.name}.</p><button disabled={tx.pending||!!error||BigInt(data.proceeds)===0n} onClick={()=>void withdraw()}>Withdraw to wallet</button></div>}

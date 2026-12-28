@@ -1,17 +1,19 @@
 "use client";
 
+import Link from "next/link";
+import { formatEther } from "viem";
+import type { SavedPrice } from "@/lib/saved-prices";
 import { useEffect, useState } from "react";
 import type { ComponentProps } from "react";
 import { getMarketplaceChain, isMarketplaceChainId, marketplaceChains, type MarketplaceChainId } from "@/lib/marketplace-chains";
 import { MARKETPLACE_REFRESH_INTERVAL, onMarketplaceUpdate } from "@/lib/marketplace-refresh";
 import { MarketView } from "../portal";
 
-type MarketData = ComponentProps<typeof MarketView>["data"];
+type MarketData = ComponentProps<typeof MarketView>["data"] & {lastPrices?:SavedPrice[]};
 type Feed = { chainId: MarketplaceChainId; legacy: boolean };
 const liveNetworks = Object.values(marketplaceChains).filter(network => network.marketplaceStatus === "live");
 const feeds: Feed[] = liveNetworks.flatMap(network => [
   { chainId: network.id, legacy: false },
-  { chainId: network.id, legacy: true },
 ]);
 
 function ignoreTrade() {}
@@ -60,6 +62,7 @@ export function CombinedMarket({ initialChain }: { initialChain?: number }) {
   }, [revision]);
 
   const selected = Object.values(results).filter(result => network === "all" || result.chainId === network);
+  const history=selected.flatMap(result=>result.lastPrices??[]);
   const chain = getMarketplaceChain(network === "all" ? 137 : network);
   const byNetwork = new Map<MarketplaceChainId, MarketData["listings"]>();
   for (const result of selected) {
@@ -95,6 +98,18 @@ export function CombinedMarket({ initialChain }: { initialChain?: number }) {
         }} onBuy={ignoreTrade}
         onBatchBuy={ignoreTrade} onOffer={ignoreTrade} onCancel={ignoreTrade}
         onRetry={()=>{setPending(true);setRevision(value=>value+1);}}/>
+      {history.length>0 && <details className="royal-nft-accordion">
+        <summary>Last listed prices ({history.length})</summary>
+        <p>Saved prices are for reference only. Open an NFT to check availability.</p>
+        <div className="royal-nft-accordion-body" style={{maxHeight:360,overflow:"auto"}}>
+          {history.map(row=><p key={[row.chainId,row.nftAddress,row.tokenId,row.seller,row.currency].join(":")}>
+            <Link prefetch={false} href={`/nft/${row.chainId}/${row.nftAddress}/${row.tokenId}`}>
+              {getMarketplaceChain(row.chainId).name} · {row.nftAddress.slice(0,8)}… #{row.tokenId.length>16?"…"+row.tokenId.slice(-8):row.tokenId}
+              {" · "}{formatEther(BigInt(row.price))} {row.currency??getMarketplaceChain(row.chainId).currency}{row.tokenType==="ERC-1155"?" per edition":""}
+            </Link>
+          </p>)}
+        </div>
+      </details>}
       {!pending&&listings.length>0&&failedNetworks.length>0&&
         <p className="royal-index-warning" role="status">Some listings may be missing on {failedNetworks.join(", ")}.</p>}
     </div>

@@ -48,7 +48,7 @@ export function ExhibitionWorks({ contract }: { contract: string }) {
     }
     async function checkListings() {
       try {
-        const results = await Promise.allSettled([false, true].map(async legacy => {
+        const results = await Promise.allSettled([false].map(async legacy => {
           const response = await fetch(`/api/indexer?tokens=1&chainId=137&view=listings${legacy ? "&legacy=1" : ""}`, { cache: "no-store", signal: controller.signal });
           if (legacy && response.status === 404) return null;
           const data = await response.json() as { listings?: Listing[]; stale?: boolean; syncError?: string };

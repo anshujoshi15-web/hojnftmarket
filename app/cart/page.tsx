@@ -25,7 +25,7 @@ export default function CartPage(){
   useEffect(()=>{
     const controller = new AbortController();
     let active=true;
-    const initial=Object.values(marketplaceChains).flatMap(chain=>[false,true].flatMap(legacy=>{
+    const initial=Object.values(marketplaceChains).flatMap(chain=>[false].flatMap(legacy=>{
       try{const value=JSON.parse(localStorage.getItem(`hoj-market-cart:${chain.id}${legacy?":legacy":""}`)??"[]") as unknown;
         const ids=Array.isArray(value)?value.filter((id):id is string=>typeof id==="string" && parseCartId(id, chain.id) !== null):[];
         return ids.length?[{legacy,chainId:chain.id as MarketplaceChainId,name:chain.name,currency:chain.currency,ids,listings:[],loading:true,error:"",issues:{}}]:[];

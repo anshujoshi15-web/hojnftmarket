@@ -279,7 +279,7 @@ export default function Home({ children }: { children?: import("react").ReactNod
     const liveChains = (Object.keys(marketplaceChains).map(Number) as MarketplaceChainId[])
       .filter(chainId => marketplaceChains[chainId].marketplaceStatus === "live");
     const feeds:Array<{chainId:MarketplaceChainId;legacy:boolean}>=liveChains.map(chainId=>({chainId,legacy:false}));
-    feeds.push(...liveChains.map(chainId=>({chainId,legacy:true})));
+
 
     function renderMarketplaceData() {
       const listings: IndexedListing[] = [];

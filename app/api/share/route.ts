@@ -10,7 +10,7 @@ export async function POST(request: NextRequest) {
   const chainId=Number(params.get("chainId")),contract=params.get("contract")?.toLowerCase()??"",tokenId=params.get("tokenId")??"";
   if(!isMarketplaceChainId(chainId)||!/^0x[a-f0-9]{40}$/.test(contract)||!/^(0|[1-9]\d{0,77})$/.test(tokenId)||BigInt(tokenId)>=2n**256n)
     return new Response(null,{status:400});
-  const args=[chainId,contract,tokenId,Number(params.get("legacy")==="1")];
+  const args=[chainId,contract,tokenId,0];
   const db=await shareDb();
   const lookup=()=>db.prepare("SELECT * FROM nft_links WHERE chainId=? AND contract=? AND tokenId=? AND legacy=?").bind(...args).first<Share>();
   let row=await lookup();

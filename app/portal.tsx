@@ -332,7 +332,7 @@ export function MarketView({data,loading,account,advancedMarketplace,legacy,onBu
   function toggleCart(item:Listing){setCartIds(current=>{const next=current.includes(item.id)?current.filter(id=>id!==item.id):[...current,item.id];try{const key = `hoj-market-cart:${data.chainId}${legacy?":legacy":""}`;saveCartPrice(key,item.id,next.includes(item.id)?item.price:null);window.localStorage.setItem(key,JSON.stringify(next));window.dispatchEvent(new Event("hoj-cart-updated"));}catch{/* Cart remains available for this visit. */}return next;});}
   return <>
     <section className="market-toolbar">
-      <div className="market-heading"><h1>{legacy?"Earlier marketplace":"Market"}</h1><p>Browse NFTs listed for sale across supported networks.</p></div>
+      <div className="market-heading"><h1>Market</h1><p>Browse NFTs listed for sale across supported networks.</p></div>
       <label className="market-item-search"><Search size={17}/><input value={search} onChange={event=>setSearch(event.target.value)} placeholder="Artwork, collection, or token ID…" aria-label="Search artwork, collection, token ID or contract"/></label>
       {onNetworkChange&&<div className="market-network-controls" role="group" aria-label="Browse network">
         <label className="market-network-picker">

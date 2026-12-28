@@ -32,7 +32,7 @@ export function NetworkMarketplace({ chainId }: { chainId: MarketplaceChainId })
       if (refreshing) return;
       refreshing = true;
       try {
-        const feeds=[false,true];
+        const feeds=[false];
         await Promise.allSettled(feeds.map(async legacy=>{
           const response=await fetch(`/api/indexer?chainId=${chainId}&view=discover${legacy?"&legacy=1":""}`);
           if(!response.ok)return;

@@ -23,7 +23,7 @@ export function CollectionComparison({ collections }: { collections: Collection[
       void (async () => {
         let result: Feed | null = null;
         try {
-          const feeds = await Promise.all([false, true].map(async legacy => {
+          const feeds = await Promise.all([false].map(async legacy => {
             const response = await fetch(`/api/indexer?chainId=${chain}&view=discover${legacy ? "&legacy=1" : ""}`, { signal: controller.signal });
             if (legacy && response.status === 404) return { listings: [], activity: [] };
             const data = await response.json() as IndexerResponse | null;

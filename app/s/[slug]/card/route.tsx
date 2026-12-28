@@ -7,7 +7,7 @@ import { getMarketplaceChain } from "@/lib/marketplace-chains";
 
 type Listing={nftAddress:string;tokenId:string;price:string;currency?:string;tokenType?:string};
 async function price(row:Share) {
-  const response=await fetch(origin+"/api/indexer?chainId="+row.chainId+(row.legacy?"&legacy=1":""),{cache:"no-store",signal:AbortSignal.timeout(4500)});
+  const response=await fetch(origin+"/api/indexer?chainId="+row.chainId,{cache:"no-store",signal:AbortSignal.timeout(4500)});
   if(!response.ok)return;
   const index=await response.json() as {stale?:boolean;tokenListings?:Listing[];listings?:Listing[]};
   if(index.stale)return;

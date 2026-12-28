@@ -1,3 +1,4 @@
+import { savedPrices } from "@/lib/saved-prices";
 import { env } from "@runtime-env";
 import { createPublicClient, erc721Abi, fallback, http, isAddress, type Address } from "viem";
 import { isMarketplaceChainId } from "@/lib/marketplace-chains";
@@ -73,7 +74,10 @@ export async function GET(request:Request){
   if (cached && cached.expires > Date.now()) return new Response(cached.body, { headers: summaryHeaders });
   try{
     const index=await loadMarketplaceIndex(selected,runtime.DB,summaryView&&!fresh);
-    const result=includeTokens?{...index,listings:[...index.listings,...(index.tokenListings??[])]}:index;
+    const active=[...index.listings,...(index.tokenListings??[])];
+    const lastPrices=!legacy && runtime.DB && !rankingsOnly && !listingsOnly
+      ? await savedPrices(runtime.DB,chainId,selected.address,active).catch(()=>[]) : [];
+    const result={...index,lastPrices,listings:includeTokens ? active : index.listings};
     const healthy = !result.stale && !result.syncError && result.sync.caughtUp;
     function summaryResponse(body: string) {
       if (healthy) {
@@ -86,7 +90,7 @@ export async function GET(request:Request){
       return summaryResponse(JSON.stringify({
         configured: true,
         stale: result.stale,
-        listings: result.listings,
+        lastPrices, listings: result.listings,
         activity: result.activity,
         sync: { caughtUp: result.sync.caughtUp },
         syncError: result.syncError,
@@ -107,7 +111,7 @@ export async function GET(request:Request){
     }
     if(discoverOnly){
       const body = JSON.stringify({
-        chainId,configured:true,legacy,stale:result.stale,verifiedAt:result.verifiedAt,collections:result.collections,
+        chainId,configured:true,legacy,lastPrices,stale:result.stale,verifiedAt:result.verifiedAt,collections:result.collections,
         listings:result.listings.map(({id,chainId,nftAddress,tokenId,seller,price,transactionHash,createdBlock,updatedBlock,listedAt,tokenType,quantity,currency})=>({id,chainId,nftAddress,tokenId,seller,price,transactionHash,createdBlock,updatedBlock,listedAt,tokenType,quantity,currency,legacy})),
         activity:result.activity.filter(item=>item.eventType==="sold"||item.eventType==="offer_accepted").slice(0,20).map(({id,chainId,eventType,nftAddress,tokenId,seller,buyer,price,transactionHash,blockNumber,logIndex,timestamp})=>({id,chainId,eventType,nftAddress,tokenId,seller,buyer,price,transactionHash,blockNumber,logIndex,timestamp})),
         sync:{caughtUp:result.sync.caughtUp},syncError:result.syncError,

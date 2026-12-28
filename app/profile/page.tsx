@@ -73,6 +73,7 @@ type IndexedActivity = {
 type ListingQuote = { id: string; legacy: boolean; listings: IndexedListing[]; checkedAt: number };
 
 type IndexerResponse = {
+  lastPrices?: import("@/lib/saved-prices").SavedPrice[];
   listings: IndexedListing[];
   activity: IndexedActivity[];
   configured?: boolean;
@@ -85,7 +86,7 @@ const PROFILE_PAGE_SIZE = 24;
 const profileListingKey = (chainId: number, contract: string, tokenId: string) =>
   `${chainId}:${contract.toLowerCase()}:${tokenId}`;
 const profileListingHref = (chainId: number, contract: string, tokenId: string, legacy = false) =>
-  `/nft/${chainId}/${contract}/${tokenId}?from=profile${legacy ? "&legacy=1" : ""}`;
+  `/nft/${chainId}/${contract}/${tokenId}?from=profile${legacy ? "&manage=1" : ""}`;
 
 type WalletNftResponse = {
   complete?: boolean;
@@ -197,6 +198,7 @@ function WalletProfile({ address }: { address: Address | undefined }) {
   const [walletNfts, setWalletNfts] = useState<WalletNft[]>([]);
   const [bulkSelection, setBulkSelection] = useState<{chainId:MarketplaceChainId;collection:string;tokenIds:string[]}|null>(null);
   useEffect(()=>{queueMicrotask(()=>setBulkSelection(null));},[address]);
+  const [savedAsks,setSavedAsks]=useState<import("@/lib/saved-prices").SavedPrice[]>([]);
   const [indexedListings, setListings] = useState<IndexedListing[]>([]);
   const [priceQuotes, setPriceQuotes] = useState<Record<string, ListingQuote>>({});
   const refreshPrices = useRef<() => void>(() => {});
@@ -408,7 +410,7 @@ function WalletProfile({ address }: { address: Address | undefined }) {
 
   useEffect(() => {
     if (!address || !networkSelectionReady || selectedChain === "pick") {
-      queueMicrotask(() => { setListings([]); setActivity([]); setListingFeeds({}); });
+      queueMicrotask(() => { setSavedAsks([]); setListings([]); setActivity([]); setListingFeeds({}); });
       return;
     }
 
@@ -424,6 +426,7 @@ function WalletProfile({ address }: { address: Address | undefined }) {
 
     function publish() {
       const all = [...responses.values()];
+      setSavedAsks(all.flatMap(data=>data.lastPrices??[]).filter(item=>item.seller.toLowerCase()===wallet));
       setListings(all.flatMap(data => data.stale ? [] : data.listings).filter(item => item.seller.toLowerCase() === wallet));
       setActivity([...new Map(all.flatMap(data => data.activity)
         .filter(item => item.seller?.toLowerCase() === wallet || item.buyer?.toLowerCase() === wallet)
@@ -474,7 +477,7 @@ function WalletProfile({ address }: { address: Address | undefined }) {
 
     queueMicrotask(() => {
       if (controller.signal.aborted) return;
-      setListings([]);
+      setSavedAsks([]); setListings([]);
       setActivity([]);
       setListingFeeds(Object.fromEntries(liveIds.map(id => [id, "loading"])));
       refresh();
@@ -584,6 +587,7 @@ function WalletProfile({ address }: { address: Address | undefined }) {
   const pricesByNft = new Map<string, IndexedListing[]>();
   for (const listing of listings) {
     const key = profileListingKey(listing.chainId, listing.nftAddress, listing.tokenId);
+    if(listing.legacy)continue;
     const previous = pricesByNft.get(key) ?? [];
     previous.push(listing);
     pricesByNft.set(key, previous);
@@ -874,7 +878,8 @@ function WalletProfile({ address }: { address: Address | undefined }) {
                     const nftChainId = nft.chainId || 109; // Default to Shibarium if not set
                     const isEdition=isEditionNft(nft);
                     const nftListings = pricesByNft.get(profileListingKey(nftChainId, nft.contractAddress, nft.tokenId)) ?? [];
-                    const activeListing = nftListings.find(item => !item.legacy) ?? nftListings[0];
+                    const activeListing = nftListings[0];
+                    const saved=savedAsks.filter(item=>item.chainId===nftChainId && item.nftAddress.toLowerCase()===nft.contractAddress.toLowerCase() && item.tokenId===nft.tokenId);
                     const nftHref = profileListingHref(nftChainId, nft.contractAddress, nft.tokenId, activeListing?.legacy);
                     const sameSelection=bulkSelection?.chainId===nftChainId&&bulkSelection.collection.toLowerCase()===nft.contractAddress.toLowerCase();
                     const selectionReason=!isMarketplaceChainId(nftChainId)||!isMarketplaceLive(nftChainId)?`Bulk listing is not live on ${getMarketplaceChain(nftChainId).name}.`:isEdition&&(!nft.quantity||!/^\d+$/.test(nft.quantity)||BigInt(nft.quantity)===0n)?"No editions from this wallet are available to list.":sameSelection&&selectedCount>0&&selectedEdition!==isEdition?"Select ERC-721 NFTs and editions separately.":!isEdition&&activeListing?"This NFT is already listed.":null;
@@ -890,12 +895,12 @@ function WalletProfile({ address }: { address: Address | undefined }) {
                           <div className="royal-nft-status">
                             {nftListings.length ? nftListings.map(listing => (
                               <span key={`${listing.id}:${listing.legacy}`} className="listed">
-                                {nftListings.length > 1 ? (listing.legacy ? "Earlier · " : "Current · ") : "Listed · "}
+                                {"Listed · "}
                                 {formatEther(BigInt(listing.price))} {listing.currency ?? getMarketplaceChain(nftChainId).currency}
                                 {listing.tokenType === "ERC-1155" && " per edition"}
                                 <UsdEstimate wei={listing.price} currency={listing.currency ?? getMarketplaceChain(nftChainId).currency}/>
                               </span>
-                            )) : (
+                            )) : saved.length ? saved.map(item=><span className="not-listed" key={item.currency??"native"}>Last listed · {formatEther(BigInt(item.price))} {item.currency??getMarketplaceChain(nftChainId).currency}{item.tokenType==="ERC-1155"?" per edition":""}</span>) : (
                               <span className="not-listed">{listingStatus(nftChainId, profileListingKey(nftChainId, nft.contractAddress, nft.tokenId))}</span>
                             )}
                           </div>
@@ -929,8 +934,8 @@ function WalletProfile({ address }: { address: Address | undefined }) {
                           <strong>{formatEther(BigInt(listing.price))} {listing.currency ?? chain.currency}<UsdEstimate wei={listing.price} currency={listing.currency ?? chain.currency}/></strong>
                         </div>
                         <div className="royal-listing-details">
-                          <small>{chain.name}{listing.legacy ? " · Earlier marketplace" : ""}</small>
-                          <ProfileNftTitle chainId={listing.chainId} contract={listing.nftAddress} tokenId={listing.tokenId} name={held?.name} collection={held?.collection} /><Link href={profileListingHref(listing.chainId, listing.nftAddress, listing.tokenId, listing.legacy)} prefetch={false}>Manage listing</Link>
+                          <small>{chain.name}{listing.legacy ? " · Outstanding order" : ""}</small>
+                          <ProfileNftTitle chainId={listing.chainId} contract={listing.nftAddress} tokenId={listing.tokenId} name={held?.name} collection={held?.collection} /><Link href={profileListingHref(listing.chainId, listing.nftAddress, listing.tokenId, listing.legacy)} prefetch={false}>{listing.legacy?"Review outstanding order":"Manage listing"}</Link>
                           <p>{listing.nftAddress.slice(0, 8)}…</p>
                         </div>
                       </div>
@@ -1092,7 +1097,7 @@ function WalletProfile({ address }: { address: Address | undefined }) {
         <p>Contract <code className="aura-profile-contract">{preview.contractAddress}</code></p>
         <p>Token #{preview.tokenId}{preview.quantity && ` · ${preview.quantity} editions owned`}</p>
         {pricesByNft.get(profileListingKey(preview.chainId ?? 109, preview.contractAddress, preview.tokenId))?.map(listing =>
-          <p key={`${listing.id}:${listing.legacy}`}>{listing.legacy ? "Earlier marketplace" : "Current marketplace"} · {formatEther(BigInt(listing.price))} {listing.currency ?? getMarketplaceChain(listing.chainId).currency}{listing.tokenType === "ERC-1155" && " per edition"}</p>
+          <p key={`${listing.id}:${listing.legacy}`}>Listed · {formatEther(BigInt(listing.price))} {listing.currency ?? getMarketplaceChain(listing.chainId).currency}{listing.tokenType === "ERC-1155" && " per edition"}</p>
         )}
         {preview.traits?.length > 0 && <dl>{preview.traits.map((trait, index) => <div key={index}><dt>{trait.type}</dt><dd>{trait.value}</dd></div>)}</dl>}
         <Link href={`/nft/${preview.chainId ?? 109}/${preview.contractAddress}/${preview.tokenId}?from=profile`}>View NFT</Link>

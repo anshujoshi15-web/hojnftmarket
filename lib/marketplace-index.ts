@@ -1,3 +1,4 @@
+import { rememberPrices } from "./saved-prices";
 import { BaseError, ContractFunctionRevertedError, createPublicClient, decodeEventLog, erc721Abi, erc1155Abi, fallback, http, type Address, type Hex } from "viem";
 import { polygonWeth, marketplaceAbi, type IndexedOffer } from "./marketplace-abi";
 import type { MarketplaceChainId } from "./marketplace-chains";
@@ -177,6 +178,7 @@ export function indexClient(config:Config){
 
 async function schema(db:D1Database){
   await db.batch([
+    db.prepare("CREATE TABLE IF NOT EXISTS aura_saved_prices (chain INTEGER NOT NULL, asset TEXT PRIMARY KEY, block INTEGER NOT NULL, data TEXT NOT NULL)"),
     db.prepare("CREATE TABLE IF NOT EXISTS marketplace_verified_snapshots (scope TEXT PRIMARY KEY NOT NULL, data TEXT NOT NULL, verified_at INTEGER NOT NULL)"),
     db.prepare("CREATE TABLE IF NOT EXISTS indexer_state (id TEXT PRIMARY KEY NOT NULL, last_block INTEGER NOT NULL, updated_at INTEGER NOT NULL)"),
     // New, address-scoped tables ensure a version upgrade backfills previously skipped offer events.
@@ -316,6 +318,7 @@ async function buildWithSnapshot(config:Config,scope:string,db?:D1Database):Prom
   }
   try{
     const result=await buildIndex(config,scope,db);
+    if(db)await rememberPrices(db,[...result.listings,...(result.tokenListings??[])]).catch(()=>console.warn("Could not save listing prices"));
     if(result.verificationFailed){
       if(result.listings.length===0){const saved=await previous();if(saved)return saved;}
       return result;

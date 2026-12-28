@@ -13,7 +13,7 @@ import { TransactionStatus, useMarketplaceTransaction } from "./use-marketplace-
 import { notifyNFTPurchased } from "@/lib/notifications";
 
 type Edition={seller:Address;price:string;quantity?:string;tokenType?:string};
-export function EditionTrading({chainId,market,nft,tokenId,listings,offers=[],collectionFloorWei,completeFloor,onChanged}:{chainId:MarketplaceChainId;market:Address;nft:Address;tokenId:bigint;listings:Edition[];offers?:IndexedOffer[];collectionFloorWei:bigint|null;completeFloor:boolean;onChanged:()=>void}){
+export function EditionTrading({manageOnly=false,chainId,market,nft,tokenId,listings,offers=[],collectionFloorWei,completeFloor,onChanged}:{manageOnly?:boolean;chainId:MarketplaceChainId;market:Address;nft:Address;tokenId:bigint;listings:Edition[];offers?:IndexedOffer[];collectionFloorWei:bigint|null;completeFloor:boolean;onChanged:()=>void}){
   const {address}=useAccount(),client=usePublicClient({chainId}),tx=useMarketplaceTransaction(chainId);
   const chain=getMarketplaceChain(chainId);
   const [expiry,setExpiry]=useState("");
@@ -90,6 +90,15 @@ export function EditionTrading({chainId,market,nft,tokenId,listings,offers=[],co
   async function withdraw(){
     const ok=await tx.run("Withdrawal",async send=>{await send({address:market,abi:marketplaceAbi,functionName:"withdrawProceeds"});});if(ok)refresh();
   }
+  if(manageOnly)return <section className="royal-nft-action-section edition-trading">
+    <div className="royal-nft-actions">
+      {!!own.data?.quantity&&<button disabled={tx.pending} onClick={()=>void cancel()}>Cancel listing</button>}
+      {!!ownOffer.data?.amount&&<button disabled={tx.pending} onClick={()=>void cancelOffer()}>Cancel offer</button>}
+      {!!proceeds.data&&<button disabled={tx.pending} onClick={()=>void withdraw()}>Withdraw proceeds</button>}
+      <a href={`/nft/${chainId}/${nft}/${tokenId}?from=profile`}>View current listing</a>
+    </div>
+    <TransactionStatus transaction={tx}/>
+  </section>;
   return <section className="royal-nft-action-section edition-trading">
     {checkingVersion?<p>Checking marketplace support…</p>:!supported?<div className="royal-not-listed"><span>MARKETPLACE STATUS</span><strong>Edition trading is not available on {chain.name} yet.</strong></div>:<>
       {available.length>0?<div className="royal-current-price"><span>PRICE PER EDITION</span><strong>{formatEther(available.reduce((lowest,item)=>BigInt(item.price)<lowest?BigInt(item.price):lowest,BigInt(available[0].price)))} <small>{chain.currency}</small><UsdEstimate wei={available.reduce((lowest,item)=>BigInt(item.price)<lowest?BigInt(item.price):lowest,BigInt(available[0].price))} currency={chain.currency}/></strong></div>:<div className="royal-not-listed"><span>SALE STATUS</span><strong className="not-listed">Not listed</strong></div>}

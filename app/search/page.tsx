@@ -49,7 +49,6 @@ export default function SearchPage(){
       refreshing=true;
       try{
         const feeds:Array<{chainId:MarketplaceChainId;legacy:boolean}>=chainIds.map(chainId=>({chainId,legacy:false}));
-        feeds.push({chainId:5042,legacy:true});
         await Promise.allSettled(feeds.filter(feed=>onlyChainId===undefined||feed.chainId===onlyChainId).map(async ({chainId,legacy})=>{
           const response=await fetch(`/api/indexer?chainId=${chainId}&view=listings${legacy?"&legacy=1":""}`);
           if(!response.ok||!active)return;

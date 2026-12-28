@@ -197,7 +197,7 @@ export default function CollectionPage({ params }: { params: Promise<{ chainId: 
         console.log(`Loading collection data for contract ${contract} on chain ${chainId}`);
 
         // Load indexer data
-        const sources=await Promise.allSettled(((chainId===5042||chainId===137)?[false,true]:[false]).map(async legacy=>{
+        const sources=await Promise.allSettled([false].map(async legacy=>{
           const response=await fetch(`/api/indexer?tokens=1&chainId=${chainId}${legacy?"&legacy=1":""}`);
           if(!response.ok)throw new Error("Marketplace index unavailable");
           const data=await response.json() as IndexerResponse;
@@ -208,7 +208,7 @@ export default function CollectionPage({ params }: { params: Promise<{ chainId: 
           listings:available.flatMap(data=>data.listings),
           activity:available.flatMap(data=>data.activity),
           collections:available.flatMap(data=>data.collections??[]),
-          sync:{caughtUp:available.length===((chainId===5042||chainId===137)?2:1)&&available.every(data=>data.sync?.caughtUp)},
+          sync:{caughtUp:available.length===1&&available.every(data=>data.sync?.caughtUp)},
           syncError:available.find(data=>data.syncError)?.syncError??null,
         }:null;
 
