@@ -29,8 +29,9 @@ export function CombinedMarket({ initialChain }: { initialChain?: number }) {
   useEffect(() => {
     const controller = new AbortController();
     let refreshing = false;
-    async function refresh() {
-      if (refreshing) return;
+    let queued = false;
+    async function refresh(fresh = false) {
+      if (refreshing) { queued ||= fresh; return; }
       refreshing = true;
       await Promise.allSettled(feeds.map(async ({ chainId, legacy }) => {
         const key = `${chainId}:${legacy}`;
@@ -38,7 +39,7 @@ export function CombinedMarket({ initialChain }: { initialChain?: number }) {
         const chain = getMarketplaceChain(chainId);
         const empty = { chainId, chain: chain.name, currency: chain.currency, explorerUrl: chain.explorerUrl, configured: true, listings: [], activity: [] };
         try {
-          const response = await fetch(`/api/indexer?tokens=1&chainId=${chainId}&view=discover${legacy ? "&legacy=1" : ""}`, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]) });
+          const response = await fetch(`/api/indexer?tokens=1&chainId=${chainId}&view=discover${fresh ? "&fresh=1" : ""}${legacy ? "&legacy=1" : ""}`, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(45000)]) });
           const body = await response.json() as MarketData;
           result = !response.ok || body.stale
             ? { ...empty, syncError: legacy && response.status === 404 ? null : body.syncError ?? "Listings are temporarily unavailable." }
@@ -50,10 +51,14 @@ export function CombinedMarket({ initialChain }: { initialChain?: number }) {
       }));
       if (!controller.signal.aborted) setPending(false);
       refreshing = false;
+      if (queued && !controller.signal.aborted) {
+        queued = false;
+        void refresh(true);
+      }
     }
-    void refresh();
+    void refresh(revision > 0);
     const timer = window.setInterval(() => { if (!document.hidden) void refresh(); }, MARKETPLACE_REFRESH_INTERVAL);
-    const unsubscribe = onMarketplaceUpdate(() => { void refresh(); });
+    const unsubscribe = onMarketplaceUpdate(() => { void refresh(true); });
     return () => {
       controller.abort();
       window.clearInterval(timer);

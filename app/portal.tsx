@@ -1,6 +1,7 @@
 "use client";
 
 import { nftDisplayName } from "@/lib/nft-display-name";
+import { useBrowseSnapshot } from "./components/browse-history";
 import { loadCardMetadata, useCardMetadata } from "./components/nft-card-metadata";
 
 import { fetchCartListings, parseCartId } from "@/lib/cart-listings";
@@ -233,16 +234,19 @@ export function MarketView({data,loading,account,advancedMarketplace,legacy,onBu
   const[cartIds,setCartIds]=useState<string[]>([]);
   const [combinedCart,setCombinedCart]=useState<Record<string,string[]>>({});
   const[cartOpen,setCartOpen]=useState(false);
-  const [visibleCount,setVisibleCount]=useState(24);
   const allNetworks=combined&&data.chain==="All networks";
   const [collectionSearch,setCollectionSearch]=useState("");
   const {metadata,remember,indexing}=useBrowseMetadata(data.listings, Boolean(search.trim() || collectionSearch.trim()));
-  const moreRef=useRef<HTMLDivElement>(null);
-  const [restored,setRestored]=useState(false);
+  useBrowseSnapshot(`market-${allNetworks ? "all" : data.chainId}`, {search,collection,layout,sort,minPrice,maxPrice,bounds}, view => {
+    setSearch(view.search);
+    setCollection(view.collection);
+    setLayout(view.layout);
+    setSort(view.sort);
+    setMinPrice(view.minPrice);
+    setMaxPrice(view.maxPrice);
+    setBounds(view.bounds);
+  });
   useEffect(()=>{
-    try{const saved=JSON.parse(sessionStorage.getItem(`aura-browse:${data.chainId}`)??"null");
-      if(saved){setSearch(typeof saved.search==="string"?saved.search:"");setCollection(typeof saved.collection==="string"?saved.collection:"all");setLayout(saved.layout==="list"?"list":"grid");setVisibleCount(Math.max(24,Number(saved.visibleCount)||24));setSort(["newest","low","high"].includes(saved.sort)?saved.sort:"newest");setMinPrice(typeof saved.minPrice==="string"?saved.minPrice:"");setMaxPrice(typeof saved.maxPrice==="string"?saved.maxPrice:"");setBounds(marketPriceBounds(saved.minPrice??"",saved.maxPrice??""));}
-    }catch{/* Browsing works without storage. */}
     const query = new URLSearchParams(window.location.search);
     if (query.has("savedSearch")) {
       const min = query.get("min") ?? "";
@@ -255,9 +259,8 @@ export function MarketView({data,loading,account,advancedMarketplace,legacy,onBu
       setMaxPrice(max);
       setBounds(marketPriceBounds(min, max));
     }
-    setFiltersOpen(window.innerWidth>700); setRestored(true);
+    setFiltersOpen(window.innerWidth>700);
   },[data.chainId]);
-  useEffect(()=>{if(restored)try{sessionStorage.setItem(`aura-browse:${data.chainId}`,JSON.stringify({search,collection,layout,visibleCount,sort,minPrice,maxPrice}));}catch{}},[restored,data.chainId,search,collection,layout,visibleCount,sort,minPrice,maxPrice]);
   useEffect(()=>{
     try{
       const stored=JSON.parse(window.localStorage.getItem(`hoj-market-cart:${data.chainId}${legacy?":legacy":""}`)??"[]") as unknown;
@@ -318,11 +321,6 @@ export function MarketView({data,loading,account,advancedMarketplace,legacy,onBu
     return (bounds.min===undefined||price>=bounds.min)&&(bounds.max===undefined||price<=bounds.max);
   });
   const shown=allNetworks?filtered:[...filtered].sort((a,b)=>sort==="low"?Number(BigInt(a.price)-BigInt(b.price)):sort==="high"?Number(BigInt(b.price)-BigInt(a.price)):b.updatedBlock-a.updatedBlock);
-  useEffect(()=>{
-    const node=moreRef.current;if(!node||visibleCount>=shown.length)return;
-    const observer=new IntersectionObserver(entries=>{if(entries[0].isIntersecting)setVisibleCount(count=>Math.min(count+24,shown.length));},{rootMargin:"240px"});
-    observer.observe(node);return()=>observer.disconnect();
-  },[visibleCount,shown.length]);
   const cart = data.listings.filter(item => {
     if (item.tokenType === "ERC-1155" || !cartIds.includes(item.id)) return false;
     const saved = savedCartPrice(`hoj-market-cart:${data.chainId}${legacy ? ":legacy" : ""}`, item.id);
@@ -400,13 +398,13 @@ export function MarketView({data,loading,account,advancedMarketplace,legacy,onBu
       </aside>}
       <section className="market-results">
         {loading&&!data.listings.length?<div className="market-skeleton-grid" aria-label="Loading NFTs" role="status">{Array.from({length:12},(_,index)=><div key={index}><span/><p>Loading artwork…</p></div>)}</div>:shown.length?<><div className={`market-listings-grid ${layout==="list"?"market-list-view":""}`}>
-          {shown.slice(0,visibleCount).map(item=>{
+          {shown.map(item=>{
             const network=getMarketplaceChain(item.chainId);
             const earlier=item.legacy??legacy;
             return <MarketListingCard key={`${item.chainId}:${earlier}:${item.id}`} item={item} currency={item.currency ?? network.currency} chain={network.name} legacy={earlier}
               onMetadata={remember} account={account} onBuy={combined?undefined:()=>onBuy(item)} inCart={combined?combinedCart[combinedCartKey(item)]?.includes(item.id)??false:cartIds.includes(item.id)} onToggleCart={()=>combined?toggleCombinedCart(item):toggleCart(item)}/>;
           })}
-        </div><div ref={moreRef}/>{shown.length>visibleCount&&<button type="button" className="royal-view-all" onClick={()=>setVisibleCount(count=>count+24)}>Show more NFTs ({visibleCount} of {shown.length})</button>}</>:<div className="market-no-results"><Search size={24}/><h2>{loading?"Loading listings…":data.syncError&&!data.listings.length?"Listings could not be fully loaded":data.configured?data.listings.length?"No matching NFTs":"No active listings on this network":getMarketplaceChain(data.chainId).marketplaceStatus==="live"?`${data.chain} listings unavailable`:`${data.chain} marketplace coming soon`}</h2><p>{loading?"Reading the latest marketplace listings.":(data.listings.length?"Try a different search or collection filter.":data.syncError??(data.configured?"Choose another network or check back when an owner lists an NFT.":getMarketplaceChain(data.chainId).marketplaceStatus==="live"?"Marketplace configuration could not be loaded. Please retry.":"Trading will open after the marketplace contract is deployed."))}</p>{!loading&&data.syncError&&!data.listings.length&&onRetry?<button type="button" onClick={onRetry}>Retry listings</button>:data.listings.length>0&&<button type="button" onClick={clearFilters}>Clear filters</button>}</div>}
+        </div></>:<div className="market-no-results"><Search size={24}/><h2>{loading?"Loading listings…":data.syncError&&!data.listings.length?"Listings could not be fully loaded":data.configured?data.listings.length?"No matching NFTs":"No active listings on this network":getMarketplaceChain(data.chainId).marketplaceStatus==="live"?`${data.chain} listings unavailable`:`${data.chain} marketplace coming soon`}</h2><p>{loading?"Reading the latest marketplace listings.":(data.listings.length?"Try a different search or collection filter.":data.syncError??(data.configured?"Choose another network or check back when an owner lists an NFT.":getMarketplaceChain(data.chainId).marketplaceStatus==="live"?"Marketplace configuration could not be loaded. Please retry.":"Trading will open after the marketplace contract is deployed."))}</p>{!loading&&data.syncError&&!data.listings.length&&onRetry?<button type="button" onClick={onRetry}>Retry listings</button>:data.listings.length>0&&<button type="button" onClick={clearFilters}>Clear filters</button>}</div>}
       </section>
     </div>
     {cartOpen && cart.length < cartIds.length && <p role="status">Some cart items changed or are unavailable. <Link href="/cart">Review your cart</Link></p>}
@@ -428,12 +426,12 @@ function MarketListingCard({item,currency,chain,legacy,account,onBuy,inCart,onTo
   const href=`/nft/${item.chainId}/${item.nftAddress}/${item.tokenId}${legacy?"?legacy=1":""}`;
   const isSeller=account?.toLowerCase()===item.seller.toLowerCase();
   return <article className="market-listing">
-    <Link href={href} className={`market-listing-art ${showArt?"has-image":""}`}>
+    <Link prefetch={false} href={href} className={`market-listing-art ${showArt?"has-image":""}`}>
       {video?<NftCardVideo src={video} poster={nft?.imageUrl} label={nft?.name??`NFT #${item.tokenId}`} style={{width:"100%",height:"100%",objectFit:"contain"}} onError={()=>setFailedArt(current=>[...current,video])}/>:art?<Image src={art} alt={nft?.name??`NFT #${item.tokenId}`} fill unoptimized sizes="(max-width: 700px) 50vw, 220px" style={{objectFit:"contain"}} onError={()=>setFailedArt(current=>[...current,art])}/>:<><span>{chain} · {item.tokenType??"ERC-721"}</span><strong>#{item.tokenId}</strong><i>Artwork unavailable</i></>}
     </Link>
     <dialog ref={previewRef} className="market-art-preview" aria-label={nft?.name??`Token ${item.tokenId}`} onClick={event=>{if(event.target===event.currentTarget)previewRef.current?.close();}}>
       <button className="market-preview-close" onClick={()=>previewRef.current?.close()} aria-label="Close artwork preview"><X size={20}/></button>
-      {art&&<img src={art} alt={nft?.name??`Token ${item.tokenId}`}/>}
+      {art&&<img loading="lazy" src={art} alt={nft?.name??`Token ${item.tokenId}`}/>}
       <div><small>{nft?.collection??short(item.nftAddress)} · {chain}</small><h2>{nftDisplayName(nft?.name, nft?.collection, item.tokenId)}</h2><p>Listed price: {formatEther(BigInt(item.price))} {currency}</p><p>Availability is checked again on the NFT page.</p><Link href={href}>View NFT <ArrowUpRight size={16}/></Link></div>
     </dialog>
     <div ref={metadataRef} className="market-listing-copy">

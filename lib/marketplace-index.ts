@@ -487,13 +487,14 @@ async function buildIndex(config:Config,scope:string,db?:D1Database){
   if(!db&&start>safeLatest)statelessSnapshots.set(scope,{fromBlock,through:safeLatest,events});
   let {listings,offers,activity}=replayEvents(events);
   if(db){
-    const result=await db.batch([
-      db.prepare(`SELECT id,chain_id AS chainId,nft_address AS nftAddress,token_id AS tokenId,seller,price,transaction_hash AS transactionHash,created_block AS createdBlock,updated_block AS updatedBlock,
+    const activeListingSql = `SELECT id,chain_id AS chainId,nft_address AS nftAddress,token_id AS tokenId,seller,price,transaction_hash AS transactionHash,created_block AS createdBlock,updated_block AS updatedBlock,
           (SELECT a.timestamp FROM marketplace_v3_activity a
            WHERE a.scope=l.scope AND a.nft_address=l.nft_address AND a.token_id=l.token_id
              AND a.seller=l.seller AND a.event_type='listed'
            ORDER BY a.block_number DESC,a.log_index DESC LIMIT 1) AS listedAt
-          FROM marketplace_v3_listings l WHERE scope=? AND active=1`).bind(scope),
+          FROM marketplace_v3_listings l WHERE scope=? AND active=1`;
+    const result=await db.batch([
+      db.prepare(activeListingSql).bind(scope),
       db.prepare("SELECT id,chain_id AS chainId,nft_address AS nftAddress,token_id AS tokenId,buyer,amount,expires_at AS expiresAt,status,transaction_hash AS transactionHash,block_number AS blockNumber FROM marketplace_v3_offers WHERE scope=? AND status='active'").bind(scope),
       db.prepare("SELECT id,chain_id AS chainId,event_type AS eventType,nft_address AS nftAddress,token_id AS tokenId,seller,buyer,price,marketplace_fee AS marketplaceFee,royalty_recipient AS royaltyRecipient,royalty_amount AS royaltyAmount,transaction_hash AS transactionHash,block_number AS blockNumber,log_index AS logIndex,timestamp FROM marketplace_v3_activity WHERE scope=? ORDER BY block_number DESC,log_index DESC LIMIT 100").bind(scope),
     ]);
@@ -507,12 +508,10 @@ async function buildIndex(config:Config,scope:string,db?:D1Database){
       db.prepare("SELECT id,chain_id AS chainId,nft_address AS nftAddress,token_id AS tokenId,buyer,amount,quantity,expires_at AS expiresAt,status,'ERC-1155' AS tokenType,transaction_hash AS transactionHash,block_number AS blockNumber FROM marketplace_v5_edition_offers WHERE scope=? AND status='active'").bind(scope),
     ]);
     listings=[...result[0].results,...editions[0].results] as Listing[];offers=[...result[1].results,...editions[1].results] as IndexedOffer[];activity=result[2].results as Activity[];
-  }
-  if (db && chainId===137) {
-    const [rows] = await db.batch([db.prepare(`SELECT id,chain_id AS chainId,nft_address AS nftAddress,token_id AS tokenId,seller,price,
-      transaction_hash AS transactionHash,created_block AS createdBlock,updated_block AS updatedBlock
-      FROM marketplace_v3_listings WHERE scope=? AND active=1`).bind(scope+":WETH")]);
-    for (const row of rows.results) listings.push({...row,id:row.id+":weth",currency:"WETH"} as Listing);
+    if (chainId===137) {
+      const [rows] = await db.batch([db.prepare(activeListingSql).bind(scope+":WETH")]);
+      for (const row of rows.results) listings.push({...row,id:row.id+":weth",currency:"WETH"} as Listing);
+    }
   }
   let verificationFailed=false;
   const verified=await mapLimit(listings,rpcConcurrency,async item=>{

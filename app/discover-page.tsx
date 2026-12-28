@@ -9,9 +9,9 @@ import { useCardMetadata } from "./components/nft-card-metadata";
 import { ArrowUpRight, ChevronLeft, ChevronRight, Search, ImageIcon, Maximize2, X } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatEther } from "viem";
-import { getMarketplaceChain, isMarketplaceChainId, marketplaceChains, type MarketplaceChainId } from "@/lib/marketplace-chains";
+import { getMarketplaceChain, marketplaceChains, type MarketplaceChainId } from "@/lib/marketplace-chains";
 import { DISCOVER_REFRESH_INTERVAL, onMarketplaceUpdate } from "@/lib/marketplace-refresh";
 import { UsdEstimate } from "./components/usd-estimate";
 import { NftCardVideo } from "./components/nft-card-video";
@@ -60,36 +60,14 @@ function FeaturedArtwork({ listing, media, metadataLoaded, onExpand }: { listing
   </>;
 }
 
-const DISCOVER_PAGE_SIZE = 6;
-const PICK_ROTATION_MS=2*60*60*1000;
+
 const nftKey=(nft:IndexedListing)=>`${nft.legacy?"legacy":"current"}:${nft.id}`;
 
-function randomFourNfts(listings:IndexedListing[],retained:IndexedListing[]=[]):IndexedListing[] {
-  const shuffled=[...listings];
-  for(let index=shuffled.length-1;index>0;index--){
-    const other=Math.floor(Math.random()*(index+1));
-    [shuffled[index],shuffled[other]]=[shuffled[other],shuffled[index]];
-  }
-  const chosen=[...retained].slice(0,4);
-  const keys=new Set(chosen.map(nftKey));
-  const collections=new Set(chosen.map(item=>item.nftAddress.toLowerCase()));
-  if(chosen.length===4)return chosen;
-  for(const listing of shuffled){
-    if(keys.has(nftKey(listing)))continue;
-    const collection=listing.nftAddress.toLowerCase();
-    if(collections.has(collection))continue;
-    collections.add(collection);
-    keys.add(nftKey(listing));
-    chosen.push(listing);
-    if(chosen.length===4)return chosen;
-  }
-  for(const listing of shuffled){
-    if(keys.has(nftKey(listing)))continue;
-    keys.add(nftKey(listing));
-    chosen.push(listing);
-    if(chosen.length===4)break;
-  }
-  return chosen;
+function newestFirst(a: IndexedListing, b: IndexedListing) {
+  // Block heights are only comparable within one network.
+  return (b.listedAt ?? 0) - (a.listedAt ?? 0)
+    || (a.chainId === b.chainId ? b.updatedBlock - a.updatedBlock : a.chainId - b.chainId)
+    || a.id.localeCompare(b.id);
 }
 
 function DiscoverNftCard({nft,onExpand}:{nft:IndexedListing;onExpand:(url:string)=>void}){
@@ -153,10 +131,7 @@ function RecentCollectionCard({ listing }: { listing: IndexedListing }) {
 function RecentCollections({ listings, loading }: { listings: IndexedListing[]; loading: boolean }) {
   const rail = useRef<HTMLDivElement>(null);
   const seen = new Set<string>();
-  const collections = [...listings].sort((a, b) =>
-    (b.listedAt ?? 0) - (a.listedAt ?? 0)
-    || (a.chainId === b.chainId ? b.updatedBlock - a.updatedBlock : a.chainId - b.chainId)
-  ).filter(item => {
+  const collections = [...listings].sort(newestFirst).filter(item => {
     const key = `${item.chainId}:${item.nftAddress.toLowerCase()}`;
     if (seen.has(key)) return false;
     seen.add(key);
@@ -191,83 +166,21 @@ function RecentCollections({ listings, loading }: { listings: IndexedListing[]; 
 
 export default function Home({ children }: { children?: import("react").ReactNode } = {}) {
   const [featuredNFTs, setFeaturedNFTs] = useState<IndexedListing[]>([]);
-  const [randomNftsByChain,setRandomNftsByChain]=useState<Partial<Record<MarketplaceChainId,IndexedListing[]>>>({});
-  const [visibleCountByChain,setVisibleCountByChain]=useState<Partial<Record<MarketplaceChainId,number>>>({});
   const [verifiedByChain,setVerifiedByChain]=useState<Partial<Record<MarketplaceChainId,number>>>({});
   const [feedIssues,setFeedIssues]=useState<Record<string,string|undefined>>({});
   const [loadedChains,setLoadedChains]=useState<number[]>([]);
   const retryListings = useRef<(chainId?: number) => void>(() => {});
-  const latestListings=useRef<IndexedListing[]>([]);
-  const pickedKeys=useRef<Record<number,string[]>>({});
-  const picksUpdatedAt=useRef(0);
   const [loading, setLoading] = useState(true);
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
   const [activeChain,setActiveChain]=useState<MarketplaceChainId|"all">("all");
-  useEffect(()=>{
-    let saved:MarketplaceChainId|"all"="all";
-    try{
-      const value=window.sessionStorage.getItem("hoj-marketplace-network");
-      if(value==="all")saved="all";
-      else if(value&&isMarketplaceChainId(Number(value)))saved=Number(value) as MarketplaceChainId;
-    }catch{/* Show all networks when session storage is unavailable. */}
-    queueMicrotask(()=>setActiveChain(saved));
-  },[]);
-  useBrowseSnapshot("discover", { activeChain, visibleCountByChain }, view => {
-    setActiveChain(view.activeChain);
-    setVisibleCountByChain(view.visibleCountByChain);
-  });
-  function chooseNetwork(chain:MarketplaceChainId|"all"){
-    setActiveChain(chain);
-    try{window.sessionStorage.setItem("hoj-marketplace-network",String(chain));}catch{/* The page can still be filtered without storage. */}
-  }
+  useBrowseSnapshot("discover", { activeChain }, view => setActiveChain(view.activeChain));
   const liveChainIds=(Object.keys(marketplaceChains).map(Number) as MarketplaceChainId[]).filter(id=>marketplaceChains[id].marketplaceStatus==="live");
   const visibleChainIds=activeChain==="all"?liveChainIds:liveChainIds.filter(id=>id===activeChain);
-  useEffect(()=>{
-    try{
-      const saved=JSON.parse(window.sessionStorage.getItem("hoj-discover-picks")??"null") as {at?:number;keys?:Record<number,string[]>}|null;
-      if(saved&&typeof saved.at==="number"&&Date.now()-saved.at<PICK_ROTATION_MS&&saved.at<=Date.now()&&saved.keys){
-        picksUpdatedAt.current=saved.at;
-        pickedKeys.current=saved.keys;
-      }
-    }catch{/* Start with fresh picks when session storage is unavailable. */}
-  },[]);
-
-  const updatePicks=useCallback((listings:IndexedListing[],rotate=false)=>{
-    if(rotate||!picksUpdatedAt.current){
-      picksUpdatedAt.current=Date.now();
-      if(rotate)pickedKeys.current={};
-    }
-    const next:Partial<Record<MarketplaceChainId,IndexedListing[]>>={};
-    const keys:Record<number,string[]>={};
-    for(const chainId of (Object.keys(marketplaceChains).map(Number) as MarketplaceChainId[]).filter(id=>marketplaceChains[id].marketplaceStatus==="live")){
-      const available=listings.filter(nft=>nft.chainId===chainId);
-      if(!available.length){
-        next[chainId]=[];
-        keys[chainId]=pickedKeys.current[chainId]??[];
-        continue;
-      }
-      const byKey=new Map(available.map(nft=>[nftKey(nft),nft]));
-      const retained=(pickedKeys.current[chainId]??[]).map(key=>byKey.get(key)).filter((item):item is IndexedListing=>!!item);
-      next[chainId]=randomFourNfts(available,retained);
-      keys[chainId]=next[chainId].map(nftKey);
-    }
-    pickedKeys.current=keys;
-    setRandomNftsByChain(next);
-    try{window.sessionStorage.setItem("hoj-discover-picks",JSON.stringify({at:picksUpdatedAt.current,keys}));}catch{/* The picks still work without storage. */}
-  },[]);
-
-  useEffect(()=>{
-    latestListings.current=featuredNFTs;
-    updatePicks(featuredNFTs,!!picksUpdatedAt.current&&Date.now()-picksUpdatedAt.current>=PICK_ROTATION_MS);
-  },[featuredNFTs,updatePicks]);
-  useEffect(()=>{
-    const rotateIfDue=()=>{
-      if(!document.hidden&&picksUpdatedAt.current&&Date.now()-picksUpdatedAt.current>=PICK_ROTATION_MS)updatePicks(latestListings.current,true);
-    };
-    const timer=window.setInterval(rotateIfDue,60_000);
-    window.addEventListener("focus",rotateIfDue);
-    return()=>{window.clearInterval(timer);window.removeEventListener("focus",rotateIfDue);};
-  },[updatePicks]);
+  const latest = featuredNFTs.filter(item => activeChain === "all" || item.chainId === activeChain)
+    .sort(newestFirst).slice(0, 6);
+  const failed = visibleChainIds.filter(id => feedIssues[`${id}:current`]);
+  const checking = visibleChainIds.some(id => !loadedChains.includes(id));
+  const checkedAt = activeChain === "all" ? undefined : verifiedByChain[activeChain];
 
   useEffect(() => {
     let mounted = true;
@@ -290,7 +203,7 @@ export default function Home({ children }: { children?: import("react").ReactNod
         listings.push(...data.listings);
       }
       setVerifiedByChain(verified);
-      setFeaturedNFTs(listings.sort((a, b) => b.updatedBlock - a.updatedBlock));
+      setFeaturedNFTs(listings);
     }
 
     async function loadMarketplaceData(onlyChainId?: number, fresh = false) {
@@ -349,50 +262,27 @@ export default function Home({ children }: { children?: import("react").ReactNod
       <RecentCollections listings={featuredNFTs} loading={loading} />
       <section className="discover-listings" aria-labelledby="available-nfts">
         <div className="discover-listings-heading">
-          <h2 id="available-nfts">Available NFTs</h2>
-          <Link href="/market" className="royal-view-all">Explore market <ArrowUpRight size={16} aria-hidden="true" /></Link>
+          <h2 id="available-nfts">Latest listings</h2>
+          <Link href={activeChain === "all" ? "/market" : `/market?chainId=${activeChain}`} className="royal-view-all">View all listings <ArrowUpRight size={16} aria-hidden="true" /></Link>
         </div>
         <div className="discover-chain-pills" role="group" aria-label="Filter by network">
           <span className="discover-chain-label">Networks</span>
-          <button type="button" aria-pressed={activeChain==="all"} onClick={()=>chooseNetwork("all")}>All networks</button>
-          {(Object.keys(marketplaceChains).map(Number) as MarketplaceChainId[]).filter(id=>marketplaceChains[id].marketplaceStatus==="live").map(id=><button key={id} type="button" aria-pressed={activeChain===id} onClick={()=>chooseNetwork(id)}>{marketplaceChains[id].name}</button>)}
+          <button type="button" aria-pressed={activeChain==="all"} onClick={()=>setActiveChain("all")}>All networks</button>
+          {(Object.keys(marketplaceChains).map(Number) as MarketplaceChainId[]).filter(id=>marketplaceChains[id].marketplaceStatus==="live").map(id=><button key={id} type="button" aria-pressed={activeChain===id} onClick={()=>setActiveChain(id)}>{marketplaceChains[id].name}</button>)}
         </div>
 
-        {activeChain === "all" && !featuredNFTs.length && (
-          <div className="royal-section royal-market-empty" role="status">
-            <p>{loading ? "Checking for available NFTs…" : Object.values(feedIssues).some(Boolean) ? "No active listings could be verified. Some networks are unavailable." : "No NFTs are currently listed for sale."}</p>
-            {!loading && Object.values(feedIssues).some(Boolean) && <button type="button" className="royal-view-all" onClick={() => retryListings.current()}>Retry listings</button>}
-          </div>
-        )}
-
-        {visibleChainIds.map(chainId=>{
-          const chain=getMarketplaceChain(chainId);
-          const chainListings = featuredNFTs.filter(item => item.chainId === chainId);
-          if (activeChain === "all" && !chainListings.length && !feedIssues[`${chainId}:current`] && !feedIssues[`${chainId}:legacy`]) return null;
-          const byKey = new Map(chainListings.map(nft => [nftKey(nft), nft]));
-          const picks = (randomNftsByChain[chainId] ?? []).flatMap(nft => {
-            const current = byKey.get(nftKey(nft));
-            return current ? [current] : [];
-          });
-          const picked=new Set(picks.map(nftKey));
-          const allNfts=[...picks,...chainListings.filter(item=>!picked.has(nftKey(item)))];
-          const count=visibleCountByChain[chainId]??DISCOVER_PAGE_SIZE;
-          const nfts=allNfts.slice(0,count);
-          const feedIssue=feedIssues[`${chainId}:current`]??feedIssues[`${chainId}:legacy`];
-          const chainLoading=!loadedChains.includes(chainId)&&!allNfts.length;
-          const verifiedAt=verifiedByChain[chainId];
-          return <section className="royal-section royal-section-alt royal-featured-section discover-network-section" key={chainId} aria-label={`${chain.name} NFTs`}>
-            <div className="royal-section-header">
-              <div><span className="royal-section-label">EXPLORE · {chain.name.toUpperCase()}</span><h2>{chain.name} NFTs</h2></div>
-              <Link href={`/market?chainId=${chainId}`} className="royal-view-all">View {chain.name} market <ArrowUpRight size={16}/></Link>
-            </div>
-            {verifiedAt&&<p className="discover-shelf-note">Current marketplace checked <time dateTime={new Date(verifiedAt).toISOString()}>{new Date(verifiedAt).toLocaleString()}</time></p>}
-            {!loading&&feedIssue&&<button type="button" className="royal-view-all" onClick={()=>retryListings.current(chainId)}>Retry {chain.name} listings</button>}
-            {chainLoading?<div className="royal-loading-grid">{[...Array(4)].map((_,index)=><div key={index} className="royal-skeleton-card"/>)}</div>
-              :<><div className="royal-nfts-grid">{nfts.map(nft=><DiscoverNftCard key={`${nft.id}:${nft.legacy?"legacy":"current"}`} nft={nft} onExpand={setLightboxImage}/>)}{!nfts.length&&<p className="royal-market-empty">{feedIssue??`No active House of Joshi listings on ${chain.name} right now.`}</p>}</div>{nfts.length>0&&feedIssue&&<p className="royal-market-empty" role="status">{feedIssue}</p>}{allNfts.length>nfts.length&&<button type="button" className="royal-view-all" onClick={()=>setVisibleCountByChain(current=>({...current,[chainId]:(current[chainId]??DISCOVER_PAGE_SIZE)+12}))}>Show more {chain.name} NFTs ({nfts.length} of {allNfts.length}) <ArrowUpRight size={16}/></button>}</>}
-        </section>;
-      })}
-
+        <div className="discover-network-section">
+          {checkedAt && <p className="discover-shelf-note">Current marketplace checked <time dateTime={new Date(checkedAt).toISOString()}>{new Date(checkedAt).toLocaleString()}</time></p>}
+          {latest.length > 0 && <div className="royal-nfts-grid">
+            {latest.map(nft => <DiscoverNftCard key={nftKey(nft)} nft={nft} onExpand={setLightboxImage} />)}
+          </div>}
+          {checking && <p role="status">Checking latest listings…</p>}
+          {!checking && !latest.length && !failed.length && <p>No active listings yet.</p>}
+          {failed.length > 0 && <p role="status">
+            Some listings could not be verified on {failed.map(id => marketplaceChains[id].name).join(", ")}.{" "}
+            <button type="button" className="royal-view-all" onClick={() => retryListings.current(activeChain === "all" ? undefined : activeChain)}>Retry listings</button>
+          </p>}
+        </div>
       </section>
 
       {/* Lightbox for full image view */}
