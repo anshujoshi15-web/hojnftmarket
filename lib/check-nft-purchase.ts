@@ -24,11 +24,19 @@ export async function checkNftPurchase(
   if (listing.price !== BigInt(item.price)) {
     throw new Error(`The price of ${label} changed. Refresh and review the new price.`);
   }
-  const [approved, approvedForAll] = await Promise.all([
-    client.readContract({address: item.nftAddress, abi: ownershipAbi, functionName: "getApproved", args: [tokenId]}),
-    client.readContract({address: item.nftAddress, abi: ownershipAbi, functionName: "isApprovedForAll", args: [owner, market]}),
-  ]).catch(() => { throw new Error(`Could not verify transfer approval for ${label}. Try again shortly.`); });
-  if (!approvedForAll && approved.toLowerCase() !== market.toLowerCase()) {
-    throw new Error(`The seller’s transfer approval for ${label} is missing. This purchase can’t proceed.`);
+  await checkTransferApproval(client, market, item.nftAddress, tokenId, owner);
+}
+
+export async function checkTransferApproval(client: PublicClient, market: Address, nft: Address, tokenId: bigint, owner: Address) {
+  // Either ERC-721 authorization is sufficient, even when the other RPC read fails.
+  const [single, operator] = await Promise.allSettled([
+    client.readContract({address: nft, abi: ownershipAbi, functionName: "getApproved", args: [tokenId]}),
+    client.readContract({address: nft, abi: ownershipAbi, functionName: "isApprovedForAll", args: [owner, market]}),
+  ]);
+  if (operator.status === "fulfilled" && operator.value) return;
+  if (single.status === "fulfilled" && single.value.toLowerCase() === market.toLowerCase()) return;
+  if (single.status === "rejected" || operator.status === "rejected") {
+    throw new Error(`Could not verify transfer approval for NFT #${tokenId}. Try again shortly.`);
   }
+  throw new Error(`The seller needs to approve NFT #${tokenId} before it can be purchased.`);
 }

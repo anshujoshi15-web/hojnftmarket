@@ -9,7 +9,7 @@ import { NftReportLink } from "./components/nft-report-link";
 
 import { saveCartPrice } from "@/lib/cart-price";
 
-import { checkNftPurchase } from "@/lib/check-nft-purchase";
+import { checkNftPurchase, checkTransferApproval } from "@/lib/check-nft-purchase";
 
 import { PurchaseSummary } from "@/app/components/purchase-summary";
 import { ConnectButton } from "@rainbow-me/rainbowkit";
@@ -120,7 +120,7 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
     : undefined;
   const wethListing = polygonTokenMarket && tokenListing && tokenListing.price > 0n
     && tokenListing.paymentToken.toLowerCase() === polygonWeth.toLowerCase()
-    && [owner, address].some(account => account?.toLowerCase() === tokenListing.seller.toLowerCase())
+    && (!owner || [owner, address].some(account => account?.toLowerCase() === tokenListing.seller.toLowerCase()))
     ? tokenListing : !tokenListing && indexedWeth && (!owner || indexedWeth.seller.toLowerCase()===owner.toLowerCase())
       ? {seller:indexedWeth.seller,price:BigInt(indexedWeth.price),paymentToken:polygonWeth} : null;
   const listingCurrency = payment === "weth" ? "WETH" : chain.currency;
@@ -278,7 +278,8 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
     void fetch(`/api/indexer?chainId=${marketChainId}${legacy?"&legacy=1":""}`).then(async response=>{if(response.ok)setIndexer(await response.json() as Indexer);}).catch(()=>{});
   },[marketChainId,refetchOwner,refetchListing,refetchTokenListing,polygonTokenMarket,legacy]);
   async function buy(){
-    if(!publicClient||!address||!listing||!owner||owner.toLowerCase()!==listing.seller.toLowerCase())return;
+    if(!address||!listing)return;
+    if(!publicClient)return setStatus("Network unavailable. Refresh and try again.");
     const ok=await transaction.run("Purchase",async send=>{
       await checkNftPurchase(publicClient, marketplaceAddress, { ...listing, nftAddress });
       const receipt=await send({address:marketplaceAddress,abi:marketplaceAbi,functionName:"buyItem",args:[listing.nftAddress,BigInt(listing.tokenId)],value:BigInt(listing.price)});
@@ -293,25 +294,25 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
     if(ok){setIndexer(current=>current?{...current,listings:current.listings.filter(item=>item.id!==listing.id)}:current);refreshTrading();}
   }
   async function tradeWeth(cancel = false) {
-    if (!address || !publicClient || !wethListing) return;
+    if (!address || !wethListing) return;
+    if (!publicClient) return setStatus("Network unavailable. Refresh and try again.");
     const ok = await transaction.run(cancel ? "WETH listing cancellation" : "WETH purchase", async send => {
       if (cancel) {
         await send({ address: marketplaceAddress, abi: marketplaceAbi, functionName: "cancelTokenItem", args: [nftAddress, parsedTokenId] });
         return;
       }
-      const [live, liveOwner, balance, allowance, approved, operator, allowed] = await Promise.all([
+      const [live, liveOwner, balance, allowance, allowed] = await Promise.all([
         publicClient.readContract({ address: marketplaceAddress, abi: marketplaceAbi, functionName: "getTokenListing", args: [nftAddress, parsedTokenId] }),
         publicClient.readContract({ address: nftAddress, abi: erc721Abi, functionName: "ownerOf", args: [parsedTokenId] }),
         publicClient.readContract({ address: polygonWeth, abi: erc20Abi, functionName: "balanceOf", args: [address] }),
         publicClient.readContract({ address: polygonWeth, abi: erc20Abi, functionName: "allowance", args: [address, marketplaceAddress] }),
-        publicClient.readContract({ address: nftAddress, abi: erc721Abi, functionName: "getApproved", args: [parsedTokenId] }),
-        publicClient.readContract({ address: nftAddress, abi: erc721Abi, functionName: "isApprovedForAll", args: [wethListing.seller, marketplaceAddress] }),
         publicClient.readContract({ address: marketplaceAddress, abi: marketplaceAbi, functionName: "allowedPaymentTokens", args: [polygonWeth] }),
       ]);
-      if (!allowed || live.price !== wethListing.price || live.paymentToken.toLowerCase() !== polygonWeth.toLowerCase()
-        || live.seller.toLowerCase() !== wethListing.seller.toLowerCase() || liveOwner.toLowerCase() !== live.seller.toLowerCase()
-        || (!operator && approved.toLowerCase() !== marketplaceAddress.toLowerCase())) throw new Error("The WETH listing changed. Refresh the NFT and try again.");
+      if (!allowed) throw new Error("WETH purchases are disabled on this marketplace.");
+      if (live.price !== wethListing.price || live.paymentToken.toLowerCase() !== polygonWeth.toLowerCase()
+        || live.seller.toLowerCase() !== wethListing.seller.toLowerCase() || liveOwner.toLowerCase() !== live.seller.toLowerCase()) throw new Error("The WETH listing changed. Refresh the NFT and try again.");
       if (balance < live.price) throw new Error("Your Polygon wallet does not have enough WETH for this purchase.");
+      await checkTransferApproval(publicClient, marketplaceAddress, nftAddress, parsedTokenId, liveOwner);
       if (allowance < live.price) await send({ address: polygonWeth, abi: erc20Abi, functionName: "approve", args: [marketplaceAddress, live.price] }, "Approve WETH purchase amount");
       await send({ address: marketplaceAddress, abi: marketplaceAbi, functionName: "buyTokenItem", args: [nftAddress, parsedTokenId, polygonWeth, live.price] });
     });
@@ -483,7 +484,7 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
             <div className="royal-nft-actions">
               {address?.toLowerCase() === wethListing.seller.toLowerCase()
                 ? <button type="button" disabled={listPending} onClick={() => void tradeWeth(true)}>Cancel WETH listing</button>
-                : address ? <button type="button" disabled={listPending || !wethAllowed || owner?.toLowerCase() !== wethListing.seller.toLowerCase()} onClick={() => void tradeWeth()}>Buy with WETH</button>
+                : address ? <button type="button" disabled={listPending} onClick={() => void tradeWeth()}>Buy with WETH</button>
                 : <ConnectButton.Custom>{({ openConnectModal }) => <button type="button" onClick={openConnectModal}>Connect wallet to buy</button>}</ConnectButton.Custom>}
               {!listing && offerAction}
             </div>
@@ -499,7 +500,7 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
             </p>
             <details className="item-checkout"><summary>Purchase details</summary><PurchaseSummary network={chain.name} source={legacy?"AURA · "+short(marketplaceAddress):"House of Joshi"} amount={`${formatEther(BigInt(listing.price))} ${chain.currency}`}/></details>
             <div className="royal-nft-actions">
-              {isSeller?<><button disabled={transaction.pending||!isOwner} onClick={()=>{setPayment("native");setEditingPrice(true);setListPrice(formatEther(BigInt(listing.price)));setShowListModal(true);}}>Change price</button><button disabled={transaction.pending} onClick={cancelListing}>Cancel listing</button></>:address?<button disabled={transaction.pending||!owner||owner.toLowerCase()!==listing.seller.toLowerCase()} onClick={buy}>Buy now <ShoppingCart size={16}/></button>:<ConnectButton.Custom>{({openConnectModal})=><button onClick={openConnectModal}>Connect wallet to buy <Wallet size={16}/></button>}</ConnectButton.Custom>}
+              {isSeller?<><button disabled={transaction.pending||!isOwner} onClick={()=>{setPayment("native");setEditingPrice(true);setListPrice(formatEther(BigInt(listing.price)));setShowListModal(true);}}>Change price</button><button disabled={transaction.pending} onClick={cancelListing}>Cancel listing</button></>:address?<button disabled={transaction.pending} onClick={buy}>Buy now <ShoppingCart size={16}/></button>:<ConnectButton.Custom>{({openConnectModal})=><button onClick={openConnectModal}>Connect wallet to buy <Wallet size={16}/></button>}</ConnectButton.Custom>}
               {!isSeller&&<button className="royal-secondary-action" onClick={addToCart}>Add to cart <ShoppingCart size={15}/></button>}
 
               {offerAction}
@@ -523,6 +524,7 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
           </>}
         </div>}
         </div>
+        {!showListModal&&<TransactionStatus transaction={transaction}/>}
         {savedAsks.length>0 && <div className="royal-nft-accordion-body">
           {savedAsks.map(row=><p key={row.seller+row.currency}>Last listed · {formatEther(BigInt(row.price))} {row.currency??chain.currency}{row.tokenType==="ERC-1155"?" per edition":""}</p>)}
         </div>}
@@ -743,7 +745,6 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
       </div>
     </div>}
 
-    {!showListModal&&<TransactionStatus transaction={transaction}/>}
     {status&&<div className="royal-toast" role="status"><ShieldCheck size={18}/><span>{status}</span><button onClick={()=>setStatus("")} aria-label="Dismiss">×</button></div>}
   </main>;
 }
