@@ -2,45 +2,47 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { loadModule } from "./load-module.mjs";
 
-test("magazine cover fallback uses only explicitly numbered publisher images", async () => {
-  const { parseShibMagazineCovers, shibMagazineEdition } = await loadModule("lib/shib-magazine-cover.ts");
-  const html = `
-    <img alt="Issue 105" src="https://magazine.shib.io/wp-content/uploads/2026/04/105-cover1.png">
-    <img alt="Edition 103" src="https://magazine.shib.io/wp-content/uploads/2025/12/Cover-103-1-775x1024.jpg" srcset="https://magazine.shib.io/wp-content/uploads/2025/12/Cover-103-1-775x1024.jpg 775w, https://magazine.shib.io/wp-content/uploads/2025/12/Cover-103-1.jpg 1779w">
-    <img alt="Edition 77" src="https://magazine.shib.io/wp-content/uploads/2025/06/Cover-77-2.jpg">
-    <img alt="Unnumbered" src="https://magazine.shib.io/wp-content/uploads/2025/04/Cover-final.jpg">
-    <img alt="Outside source" src="https://example.com/wp-content/uploads/Cover-99.jpg">
-  `;
-  const covers = parseShibMagazineCovers(html);
-  assert.deepEqual(covers.map(cover => cover.edition), [105, 103, 77]);
-  assert.match(covers[1].imageUrl, /\/Cover-103-1\.jpg$/);
-  assert.equal(shibMagazineEdition(109, "0x007Bbf85988cAF18Cf4222C9214e4fa019b3e002", "1030923"), 103);
-  assert.equal(shibMagazineEdition(109, "0x007Bbf85988cAF18Cf4222C9214e4fa019b3e002", "250104"), 25);
-  assert.equal(shibMagazineEdition(109, "0x007Bbf85988cAF18Cf4222C9214e4fa019b3e002", "261754"), 26);
-  assert.equal(shibMagazineEdition(109, "0x007Bbf85988cAF18Cf4222C9214e4fa019b3e002", "295774"), 29);
-  assert.equal(shibMagazineEdition(109, "0x007Bbf85988cAF18Cf4222C9214e4fa019b3e002", "10010000"), null);
+const { SHIB_MAGAZINE_CONTRACT: contract, shibMagazineEdition, officialShibMagazineCover, magazineMetadata } =
+  await loadModule("lib/shib-magazine-cover.ts");
+const edition = id => shibMagazineEdition(109, contract, String(id));
+
+test("newsletter mint boundaries include restarted editions and exclude skipped IDs", () => {
+  for (const [id, expected] of [[1,1],[1000,1],[1001,2],[10001,4],[20202,5],[23001,6],
+    [51277,15],[53001,15],[54724,16],[250104,81],[261754,84],[295774,94],[330923,104]]) {
+    assert.equal(edition(id), expected, String(id));
+  }
+  for (const id of [0,20203,51278,297778,330924,1030923,"1e3","-1"]) assert.equal(edition(id), null);
+  assert.equal(shibMagazineEdition(137,contract,"1"),null);
+  assert.equal(shibMagazineEdition(109,"0x123","1"),null);
 });
 
-test("published older covers resolve when token metadata is inaccessible", async () => {
-  const { officialShibMagazineCover } = await loadModule("lib/shib-magazine-cover.ts");
-  const cover25 = await officialShibMagazineCover(25);
-  const cover26 = await officialShibMagazineCover(26);
-  assert.match(cover25.imageUrl, /magazine\.shib\.io\/wp-content\/uploads\/.*\.png$/);
-  assert.match(cover26.imageUrl, /magazine\.shib\.io\/wp-content\/uploads\/.*\.png$/);
-  assert.notEqual(cover25.imageUrl, cover26.imageUrl);
+test("archive mapping covers the enumerated supply without overlap or duplicate artwork", () => {
+  const images = new Set();
+  let end = 0, count = 0;
+  for (let n = 1; n <= 104; n++) {
+    const issue = officialShibMagazineCover(n);
+    assert.match(issue.imageUrl,/^https:\/\/magazine\.shib\.io\/wp-content\/uploads\//);
+    assert.equal(new URL(issue.articleUrl).origin,"https://magazine.shib.io");
+    images.add(issue.imageUrl);
+    for (const [first,last] of issue.ranges) {
+      assert.ok(first>end && last>=first);
+      assert.equal(edition(first),n);
+      assert.equal(edition(last),n);
+      count+=last-first+1;
+      end=last;
+    }
+  }
+  assert.equal(count,313358);
+  assert.equal(images.size,104);
+  assert.match(officialShibMagazineCover(77).imageUrl,/Cover-77-/);
+  assert.match(officialShibMagazineCover(78).imageUrl,/78-Cover-/);
 });
 
-test("publisher media catalog maps verified issue 25 to neighboring NFT covers", async () => {
-  const { parseShibMagazineMediaCovers } = await loadModule("lib/shib-magazine-cover.ts");
-  const media = [
-    { title: { rendered: "Unrelated image" }, source_url: "https://magazine.shib.io/wp-content/uploads/other.png" },
-    { title: { rendered: "NFT Cover for Shib Nami Ura" }, source_url: "https://magazine.shib.io/wp-content/uploads/29.jpeg" },
-    { title: { rendered: "NFT Cover for Shib’s All Fired Up!" }, source_url: "https://magazine.shib.io/wp-content/uploads/28.png" },
-    { title: { rendered: "NFT Cover for Underdog Rising" }, source_url: "https://magazine.shib.io/wp-content/uploads/27.jpeg" },
-    { title: { rendered: "NFT Cover for SHIB Eyes Wall Street" }, source_url: "https://magazine.shib.io/wp-content/uploads/26.jpeg" },
-    { title: { rendered: "NFT Cover for A Bold New Shib" }, source_url: "https://magazine.shib.io/wp-content/uploads/25.jpeg" },
-    { title: { rendered: "NFT Cover for Untrusted" }, source_url: "https://example.com/wp-content/uploads/24.jpeg" },
-  ];
-  assert.deepEqual(parseShibMagazineMediaCovers(media).map(cover => cover.edition), [29, 28, 27, 26, 25]);
-  assert.deepEqual(parseShibMagazineMediaCovers(media.slice(0, 4)), []);
+test("wallet and detail metadata point to the same publisher edition", () => {
+  const item = magazineMetadata(109,contract,"250104");
+  assert.match(item.name,/Discover The Power of Creation/);
+  assert.match(item.imageUrl,/tokenId=250104&edition=81/);
+  assert.equal(item.externalUrl,officialShibMagazineCover(81).articleUrl);
+  assert.match(officialShibMagazineCover(81).imageUrl,/81-Cover/);
+  assert.equal(magazineMetadata(109,contract,"20203"),null);
 });

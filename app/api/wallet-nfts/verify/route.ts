@@ -1,3 +1,4 @@
+import { magazineMetadata } from "@/lib/shib-magazine-cover";
 import { NextRequest, NextResponse } from "next/server";
 import { createPublicClient, getAddress, http, maxUint256 } from "viem";
 import { env } from "@runtime-env";
@@ -56,6 +57,6 @@ export async function GET(request: NextRequest) {
   imageUrl ??= `/api/nft-image?${new URLSearchParams({ chainId: String(chainId), contract, tokenId: canonicalTokenId })}`;
   return NextResponse.json({
     nft: { contractAddress: contract, tokenId: canonicalTokenId, tokenType, quantity, name, collection, imageUrl, videoUrl,
-      description: null, externalUrl: null, explorerUrl: tokenUrl(chainId, contract, tokenId), chainId, traits: [] },
+      description: null, externalUrl: null, explorerUrl: tokenUrl(chainId, contract, tokenId), chainId, traits: [], ...magazineMetadata(chainId, contract, canonicalTokenId) },
   }, { headers: { "Cache-Control": "private, no-store" } });
 }

@@ -26,7 +26,8 @@ test("wallet holdings retries a throttled explorer and keeps NFT metadata",async
     assert.equal(body.nfts[0].collection,"Shib Magazine Covers");
     const image=new URL(body.nfts[0].imageUrl,request.url);
     assert.equal(image.pathname,"/api/nft-image");
-    assert.equal(image.searchParams.get("source"),"https://ipfs.io/ipfs/QmdWc6vGdmZGNAy5TAPX6DEqsL2QH6ua1DRDrNPqnXeXdG/42.png");
+    assert.equal(image.searchParams.get("edition"),"1");
+    assert.equal(body.nfts[0].name,"The Shib #1 — Introducing The Shib");
   }finally{globalThis.fetch=originalFetch;}
 });
 

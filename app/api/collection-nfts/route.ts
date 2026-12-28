@@ -1,3 +1,4 @@
+import { magazineMetadata } from "@/lib/shib-magazine-cover";
 import { NextRequest, NextResponse } from "next/server";
 import { getAddress } from "viem";
 import { getMarketplaceChain, isMarketplaceChainId } from "@/lib/marketplace-chains";
@@ -34,6 +35,7 @@ export async function GET(request: NextRequest) {
           ? [{ type: trait.trait_type, value: String(trait.value) }] : []
       ).slice(0, 40) : [],
       imageUrl: `/api/nft-image?${new URLSearchParams({ chainId: String(chainId), contract, tokenId: item.id! })}`,
+      ...magazineMetadata(chainId, contract, item.id!),
     }));
     return NextResponse.json({ items });
   } catch {

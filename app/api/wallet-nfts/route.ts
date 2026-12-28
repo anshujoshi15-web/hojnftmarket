@@ -1,3 +1,4 @@
+import { magazineMetadata } from "@/lib/shib-magazine-cover";
 import { magazinePage, rpcHoldings } from "@/lib/wallet-rpc-holdings";
 import { isShibMagazine, shibMagazine } from "@/lib/shib-magazine";
 import { getAddress } from "viem";
@@ -360,6 +361,7 @@ export async function GET(request: Request) {
       ...nft,
       collection: nft.collection?.trim() || shibMagazine.name,
       imageUrl: nft.imageUrl || `/api/nft-image?${new URLSearchParams({chainId: String(chainId), contract: contractAddress, tokenId})}`,
+      ...magazineMetadata(chainId, contractAddress, tokenId),
     } : nft;
     if (!item.imageUrl && !item.videoUrl) item.imageUrl=metadataImageFallback(chainId,contractAddress,tokenId);
     if (!compact) return item;

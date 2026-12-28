@@ -414,7 +414,7 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
         <div className={`royal-nft-art ${(nft?.imageUrl||nft?.videoUrl)&&!artFailed?"":"empty"}`}>
           {nft?.videoUrl&&!artFailed?<video src={nft.videoUrl} poster={nft.imageUrl??undefined} controls playsInline preload="metadata" aria-label={nft.name??`NFT ${displayTokenId}`} style={{width:"100%",height:"100%",objectFit:"contain"}} onError={()=>setArtFailed(true)}/>:nft?.imageUrl&&!artFailed?<Image src={nft.imageUrl} alt={nft.name??`NFT ${displayTokenId}`} fill unoptimized sizes="(max-width: 1100px) 100vw, 56vw" style={{objectFit:"contain"}} onError={()=>setArtFailed(true)}/>:<><ImageIcon size={48}/><span>{error||(nft?"Artwork unavailable from the NFT metadata source.":"Loading verified NFT…")}</span><strong>{displayTokenId}</strong></>}
         </div>
-        {artFailed&&chainId===109&&contract.toLowerCase()==="0x007bbf85988caf18cf4222c9214e4fa019b3e002"&&<p className="royal-nft-artwork-warning">The Shib Magazine Covers metadata host is denying public access. Your NFT remains on Shibarium, but its publisher must restore the image source for the original cover to appear.</p>}
+        {artFailed&&chainId===109&&contract.toLowerCase()==="0x007bbf85988caf18cf4222c9214e4fa019b3e002"&&<p className="royal-nft-artwork-warning">This magazine cover could not load. Try refreshing the artwork.</p>}
       </div>
 
       <div className="royal-nft-info-scroll" aria-label="NFT information">

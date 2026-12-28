@@ -229,17 +229,13 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    // The publisher's metadata host often stalls or denies reads. Resolve the
-    // edition from the token ID and serve its official cover before trying it.
-    const magazineEdition = shibMagazineEdition(requestedChainId, contract, requestedTokenId);
-    if (magazineEdition !== null) {
-      try {
-        const cover = await officialShibMagazineCover(magazineEdition, refresh);
-        const image = await fetchFirstImage(cover.imageUrl, requestedTokenId, refresh);
-        return redirectImage(image, refresh, "official-magazine-edition-cover");
-      } catch {
-        // Keep the token metadata and explorer paths for unpublished editions.
-      }
+    const edition = shibMagazineEdition(requestedChainId, contract, requestedTokenId);
+    const cover = edition === null ? undefined : officialShibMagazineCover(edition);
+    if (cover) {
+      const response = NextResponse.redirect(safeRemoteUrl(cover.imageUrl), 307);
+      response.headers.set("Cache-Control", imageCacheControl(refresh));
+      response.headers.set("X-Artwork-Source", "official-magazine-edition-cover");
+      return response;
     }
     if (requestedSource) {
       if (requestedSource.startsWith("data:image/")) return inlineImage(requestedSource, refresh);
@@ -291,18 +287,6 @@ export async function GET(request: NextRequest) {
           const source = arcImage(nft);
           if (source) return redirectImage(await fetchFirstImage(source, requestedTokenId, refresh), refresh);
         } catch { /* The on-chain and explorer image sources remain authoritative when available. */ }
-      }
-      // The publisher's NFT metadata S3 bucket is currently inaccessible, but
-      // its public magazine still hosts the matching edition cover artwork.
-      const edition = shibMagazineEdition(requestedChainId, contract, requestedTokenId);
-      if (edition !== null) {
-        try {
-          const cover = await officialShibMagazineCover(edition, refresh);
-          const image = await fetchFirstImage(cover.imageUrl, requestedTokenId, refresh);
-          return redirectImage(image, refresh, "official-magazine-edition-cover");
-        } catch {
-          // Never substitute a different edition or an unverified image.
-        }
       }
       return new NextResponse(null, { status: 404, headers: { "Cache-Control": refresh ? "no-store" : "public, max-age=60, s-maxage=300" } });
     }

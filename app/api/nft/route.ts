@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createPublicClient, erc721Abi, getAddress, http } from "viem";
 import { getMarketplaceChain, isMarketplaceChainId } from "@/lib/marketplace-chains";
 import { env } from "@runtime-env";
-import { SHIB_MAGAZINE_CONTRACT } from "@/lib/shib-magazine-cover";
+import { magazineMetadata, SHIB_MAGAZINE_CONTRACT } from "@/lib/shib-magazine-cover";
 import { directIpfsImageUrl, nftMedia } from "@/lib/nft-media";
 import { arcAnimation, arcImage, getArcNft } from "@/lib/opensea-nft";
 
@@ -155,6 +155,9 @@ async function loadNft(request: NextRequest) {
   try { address = getAddress(contract); } catch { return NextResponse.json({ error: "Invalid NFT contract address." }, { status: 400 }); }
 
   if (chainId === 109 && address.toLowerCase() === SHIB_MAGAZINE_CONTRACT) {
+    const issue = magazineMetadata(chainId, address, tokenId);
+    if (issue) return NextResponse.json({ contractAddress: address, chainId, tokenId, ...issue },
+      { headers: { "Cache-Control": metadataCacheControl(refresh) } });
     try { return await onchainMetadataResponse(chainId, address as `0x${string}`, tokenId, refresh); }
     catch { /* Publisher metadata can be unavailable; try the explorer next. */ }
   }
