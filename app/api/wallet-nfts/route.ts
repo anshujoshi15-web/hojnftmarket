@@ -1,5 +1,6 @@
+import { magazinePage, rpcHoldings } from "@/lib/wallet-rpc-holdings";
 import { isShibMagazine, shibMagazine } from "@/lib/shib-magazine";
-import { encodeFunctionData, getAddress, keccak256, stringToHex } from "viem";
+import { getAddress } from "viem";
 import {
   getMarketplaceChain,
   isMarketplaceChainId,
@@ -16,9 +17,6 @@ export const dynamic = "force-dynamic";
 // as the explorer reports that no next page remains.
 const MAX_PAGES = 100;
 const PAGE_SIZE = 50;
-const ERC721_TRANSFER_TOPIC = keccak256(stringToHex("Transfer(address,address,uint256)"));
-const ownerOfAbi = [{ type: "function", name: "ownerOf", stateMutability: "view", inputs: [{ name: "tokenId", type: "uint256" }], outputs: [{ name: "owner", type: "address" }] }] as const;
-
 type ExplorerAttribute = {
   trait_type?: string | null;
   value?: string | number | boolean | null;
@@ -44,6 +42,7 @@ type ExplorerNft = {
   } | null;
   token?: {
     address_hash?: string;
+    address?: string;
     name?: string | null;
     symbol?: string | null;
     type?: string | null;
@@ -144,10 +143,10 @@ function explorerCandidates(chainId: MarketplaceChainId) {
 }
 
 function addExplorerItem(nfts: Map<string, WalletNft>, item: ExplorerNft, chainId: MarketplaceChainId) {
-  const contractAddress = item.token?.address_hash;
-  if (!contractAddress || item.id === undefined) return;
+  const contractAddress = item.token?.address_hash ?? item.token?.address;
+  if (!contractAddress || !/^0x[0-9a-f]{40}$/i.test(contractAddress) || item.id == null || !/^(?:[0-9]+|0x[0-9a-f]+)$/i.test(String(item.id))) return false;
 
-  const tokenId = String(item.id);
+  const tokenId = BigInt(item.id).toString();
   const key = `${contractAddress.toLowerCase()}:${tokenId}`;
   const explorerImage =
     mediaUrl(item.metadata?.image ?? item.metadata?.image_url ?? item.image_url ?? item.media_url ?? item.thumbnails?.image_url ?? item.thumbnails?.image) ??
@@ -172,6 +171,7 @@ function addExplorerItem(nfts: Map<string, WalletNft>, item: ExplorerNft, chainI
         : [],
     ),
   });
+  return true;
 }
 
 function hasImageSource(imageUrl: string | null) {
@@ -239,9 +239,11 @@ async function fetchFromExplorer(
 
     const payload = (await response.json()) as ExplorerPage;
     if (!Array.isArray(payload.items)) throw new Error("explorer returned an invalid NFT response");
-    for (const item of payload.items) addExplorerItem(nfts, item, chainId);
+    for (const item of payload.items) {
+      if(!addExplorerItem(nfts,item,chainId))warning="Explorer omitted an NFT identifier.";
+    }
     pageParams = payload.next_page_params ?? null;
-    if (!pageParams) {complete=true;break;}
+    if (!pageParams) {complete=!warning;break;}
     const cursor=JSON.stringify(pageParams);
     if(seen.has(cursor))throw new Error("Explorer repeated its pagination cursor");
     seen.add(cursor);
@@ -348,89 +350,6 @@ async function fetchFromEbisu(address:string){
   return {nfts:[...nfts.values()],complete,warning:complete?"":warning||"Cronos wallet provider pagination limit reached"};
 }
 
-type RpcLog = { address?: string; topics?: string[] };
-type RpcResponse<T> = { result?: T; error?: { message?: string } };
-
-async function rpcRequest<T>(rpcUrl: string, method: string, params: unknown[]): Promise<T> {
-  const response = await fetch(rpcUrl, {
-    method: "POST",
-    headers: { "content-type": "application/json", accept: "application/json" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-    signal: AbortSignal.timeout(15_000),
-    cache: "no-store",
-  });
-  if (!response.ok) throw new Error(`RPC returned ${response.status}`);
-  const payload = (await response.json()) as RpcResponse<T>;
-  if (payload.error) throw new Error(payload.error.message ?? "RPC request failed");
-  if (payload.result === undefined) throw new Error("RPC returned no result");
-  return payload.result;
-}
-
-async function fetchRecentErc721FromRpc(chainId: MarketplaceChainId, address: string, rpcUrl: string, scanBlocks: number) {
-  const latestHex = await rpcRequest<string>(rpcUrl, "eth_blockNumber", []);
-  const latest = Number(BigInt(latestHex));
-  const first = Math.max(0, latest - scanBlocks);
-  const ownerTopic = `0x${address.toLowerCase().slice(2).padStart(64, "0")}`;
-  // Cronos's public RPC accepts 2,000-block log windows; 100,000-block
-  // requests were rejected, making its fallback return no wallet NFTs.
-  const chunkSize = chainId === 25 ? 2_000 : 100_000;
-  const ranges: Array<[number, number]> = [];
-  for (let from = first; from <= latest; from += chunkSize) ranges.push([from, Math.min(latest, from + chunkSize - 1)]);
-
-  const logs: RpcLog[] = [];
-  let successfulRanges = 0;
-  // Limit concurrency to avoid overwhelming the official public endpoint.
-  for (let index = 0; index < ranges.length; index += 4) {
-    const batch = ranges.slice(index, index + 4);
-    const results = await Promise.allSettled(batch.map(([from, to]) => rpcRequest<RpcLog[]>(rpcUrl, "eth_getLogs", [{
-      fromBlock: `0x${from.toString(16)}`,
-      toBlock: `0x${to.toString(16)}`,
-      topics: [ERC721_TRANSFER_TOPIC, null, ownerTopic],
-    }])));
-    for (const result of results) if (result.status === "fulfilled") { successfulRanges += 1; logs.push(...result.value); }
-  }
-  if (successfulRanges === 0) throw new Error("RPC rejected every transfer-log range");
-
-  const candidates = new Map<string, { contractAddress: string; tokenId: string }>();
-  for (const log of logs) {
-    if (!log.address || log.topics?.length !== 4) continue; // ERC-20 transfers have only three topics.
-    const tokenId = BigInt(log.topics[3]).toString();
-    candidates.set(`${log.address.toLowerCase()}:${tokenId}`, { contractAddress: log.address, tokenId });
-  }
-
-  const owned: WalletNft[] = [];
-  const entries = [...candidates.values()];
-  for (let index = 0; index < entries.length; index += 12) {
-    const batch = entries.slice(index, index + 12);
-    const ownership = await Promise.allSettled(batch.map(async (candidate) => {
-      const data = encodeFunctionData({ abi: ownerOfAbi, functionName: "ownerOf", args: [BigInt(candidate.tokenId)] });
-      const result = await rpcRequest<string>(rpcUrl, "eth_call", [{ to: candidate.contractAddress, data }, "latest"]);
-      const currentOwner = `0x${result.slice(-40)}`;
-      return currentOwner.toLowerCase() === address.toLowerCase() ? candidate : null;
-    }));
-    for (const result of ownership) {
-      if (result.status !== "fulfilled" || !result.value) continue;
-      const { contractAddress, tokenId } = result.value;
-      owned.push({
-        contractAddress,
-        tokenId,
-        tokenType: "ERC-721",
-        quantity: "1",
-        name: null,
-        collection: null,
-        imageUrl: metadataImageFallback(chainId, contractAddress, tokenId),
-        videoUrl: null,
-        description: null,
-        externalUrl: null,
-        explorerUrl: tokenUrl(chainId, contractAddress, tokenId),
-        chainId,
-        traits: [],
-      });
-    }
-  }
-  return owned;
-}
-
 export async function GET(request: Request) {
   const query=new URL(request.url).searchParams;
   const owner = query.get("owner");
@@ -442,6 +361,7 @@ export async function GET(request: Request) {
       collection: nft.collection?.trim() || shibMagazine.name,
       imageUrl: nft.imageUrl || `/api/nft-image?${new URLSearchParams({chainId: String(chainId), contract: contractAddress, tokenId})}`,
     } : nft;
+    if (!item.imageUrl && !item.videoUrl) item.imageUrl=metadataImageFallback(chainId,contractAddress,tokenId);
     if (!compact) return item;
     const {tokenType, quantity, name, collection, imageUrl, videoUrl} = item;
     return {chainId, contractAddress, tokenId, tokenType, quantity, name, collection, imageUrl, videoUrl};
@@ -461,6 +381,22 @@ export async function GET(request: Request) {
 
   const chainId: MarketplaceChainId = requestedChainId;
   const chain = getMarketplaceChain(chainId);
+  if (chainId===109 && query.get("magazine")==="1") {
+    const offset=Number(query.get("offset")??0);
+    if(!Number.isSafeInteger(offset)||offset<0)return Response.json({error:"Invalid offset."},{status:400});
+    try{
+      const contractAddress=shibMagazine.contract;
+      const page=await magazinePage(getAddress(address),(env as unknown as Record<string,string>).SHIBARIUM_RPC_URL || chain.rpcUrl,contractAddress,offset);
+      const nfts=page.ids.map(tokenId=>({
+        chainId,contractAddress,tokenId,tokenType:"ERC-721",quantity:"1",collection:shibMagazine.name,
+        name:null,description:null,videoUrl:null,externalUrl:null,traits:[],
+        imageUrl:metadataImageFallback(chainId,contractAddress,tokenId),
+        explorerUrl:tokenUrl(chainId,contractAddress,tokenId),
+      }));
+      return Response.json({nfts:outputNfts(nfts),nextOffset:page.nextOffset,partialScan:page.incomplete,complete:!page.incomplete && page.nextOffset===null},
+        {headers:{"Cache-Control":"private, no-store"}});
+    }catch{return Response.json({error:"Magazine ownership lookup unavailable."},{status:503});}
+  }
   if (chainId === 109 && query.get("preview") === "1") {
     const { nfts, complete } = await fetchFromExplorer(chain.explorerApiUrl, undefined, address, chainId, 1);
     return Response.json({ nfts: outputNfts(nfts), complete }, {
@@ -473,9 +409,14 @@ export async function GET(request: Request) {
   const sources: string[] = [];
   let providerSucceeded = false;
 
+  const paged=query.get("paged")==="1";
+  const before=paged?query.get("before"):null;
+  if(before!==null && before!=="latest" && !/^\d{1,12}$/.test(before))return Response.json({error:"Invalid block cursor."},{status:400});
+  let nextBlock:string|null=null;
+
   // BNB has a public, rate-limited Alchemy endpoint. Prefer the server key.
   const nftKey = runtime.ALCHEMY_API_KEY?.trim() || (chainId === 56 ? "demo" : undefined);
-  if (nftKey && ALCHEMY_NETWORKS[chainId]) {
+  if (before===null && nftKey && ALCHEMY_NETWORKS[chainId]) {
     try {
       const {nfts,complete,warning} = await fetchFromAlchemy(address, chainId, nftKey);
       providerSucceeded ||= complete;
@@ -495,7 +436,7 @@ export async function GET(request: Request) {
   }
 
 
-  if (chainId === 5042 && runtime.OPENSEA_API_KEY) {
+  if (before===null && chainId === 5042 && runtime.OPENSEA_API_KEY) {
     try {
       const result = await getArcWalletNfts(address, runtime.OPENSEA_API_KEY);
       const nfts: WalletNft[] = result.nfts.flatMap(item => {
@@ -522,7 +463,7 @@ export async function GET(request: Request) {
     }
   }
 
-  for (const candidate of explorerCandidates(chainId)) {
+  for (const candidate of before===null ? explorerCandidates(chainId) : []) {
     try {
       const {nfts,complete,warning} = await fetchFromExplorer(candidate.url, candidate.apiKey, address, chainId);
       providerSucceeded ||= complete;
@@ -538,7 +479,7 @@ export async function GET(request: Request) {
     }
   }
 
-  if (chainId === 25 && !providerSucceeded) {
+  if (before===null && chainId === 25 && !providerSucceeded) {
     const result = await fetchFromEbisu(address);
     if (result.warning) warnings.push(result.warning);
     mergeNfts(holdings, result.nfts);
@@ -551,23 +492,36 @@ export async function GET(request: Request) {
     : undefined;
   if (coverageHint) warnings.push(coverageHint);
 
-  if (!providerSucceeded && holdings.size === 0) {
+  // Deliver indexed results first so a slow RPC cannot hide a partial page.
+  if (!providerSucceeded && paged && before===null) {
+    nextBlock="latest";
+  } else if (!providerSucceeded && (paged || !holdings.size)) {
     try {
-      const configuredBlocks = Number(runtime[`${chain.slug.toUpperCase()}_RPC_SCAN_BLOCKS`] ?? (chainId === 109 ? 5_000_000 : chainId === 25 ? 20_000 : 500_000));
-      const scanBlocks = Math.min(5_000_000, Math.max(chainId === 25 ? 2_000 : 100_000, Number.isFinite(configuredBlocks) ? configuredBlocks : 500_000));
-      const nfts = await fetchRecentErc721FromRpc(chainId, address, runtime[`${chain.slug.toUpperCase()}_RPC_URL`] ?? chain.rpcUrl, scanBlocks);
-      mergeNfts(holdings, nfts);
-      sources.push(`${chain.slug}-rpc-recent`);
-      warnings.push(`${chain.name} RPC scans only the latest ${scanBlocks.toLocaleString("en-US")} blocks; older holdings may require an indexed explorer.`);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "unknown RPC error";
-      warnings.push(`${chain.name} RPC: ${message}`);
-    }
+      // The default PublicNode URLs require a contract filter for transfer logs.
+      const publicLogRpc:Partial<Record<MarketplaceChainId,string>>={
+        1:"https://ethereum.reth.rs/rpc",56:"https://bsc.drpc.org",
+        137:"https://polygon.drpc.org",8453:"https://base.drpc.org",
+      };
+      const configured=runtime[`${chain.slug.toUpperCase()}_RPC_URL`]?.trim();
+      const rpcUrl=configured && configured!==chain.rpcUrl ? configured : publicLogRpc[chainId]??chain.rpcUrl;
+      const end=before==="latest"?null:before===null?undefined:BigInt(before);
+      const page=await rpcHoldings(getAddress(address),rpcUrl,chainId,end,Number(runtime[`${chain.slug.toUpperCase()}_RPC_SCAN_BLOCKS`]));
+      mergeNfts(holdings,page.owned.map(item=>({
+        ...item,chainId,name:null,collection:null,description:null,videoUrl:null,externalUrl:null,traits:[],
+        imageUrl:metadataImageFallback(chainId,item.contractAddress,item.tokenId),
+        explorerUrl:tokenUrl(chainId,item.contractAddress,item.tokenId),
+      })));
+      sources.push(chain.slug+"-rpc");
+      nextBlock=paged?page.nextBlock:null;
+      providerSucceeded=!page.incomplete && (paged || page.nextBlock===null);
+      if(page.incomplete)warnings.push(`Some ${chain.name} transfers or balances could not be verified.`);
+      if(!paged && page.nextBlock!==null)warnings.push("Older NFTs may require an indexed provider.");
+    }catch{warnings.push(`${chain.name} RPC is unavailable. Retry to check wallet holdings.`);}
   }
 
-  if (providerSucceeded || holdings.size>0) {
+  if (providerSucceeded || holdings.size>0 || nextBlock!==null) {
     return Response.json(
-      { owner: address, chainId, nfts: outputNfts([...holdings.values()]), complete:providerSucceeded, coverage: coverageHint ? "indexed-collections" : undefined, source: sources.join(", "), explorerAddressUrl: `${chain.explorerUrl}/address/${address}`, warnings },
+      { owner: address, chainId, nfts: outputNfts([...holdings.values()]), nextBlock, complete:providerSucceeded && nextBlock===null, partialScan:!providerSucceeded && nextBlock!=="latest", coverage: coverageHint ? "indexed-collections" : undefined, source: sources.join(", "), explorerAddressUrl: `${chain.explorerUrl}/address/${address}`, warnings },
       { headers: { "Cache-Control": "private, max-age=30" } },
     );
   }
@@ -579,9 +533,7 @@ export async function GET(request: Request) {
       nfts: [],
       explorerAddressUrl: `${chain.explorerUrl}/address/${address}`,
       warnings,
-      error: coverageHint ??(sources.length
-        ? `Could not verify complete wallet holdings on ${chain.name}; the available RPC scan is limited to recent blocks.`
-        : `Could not verify wallet NFTs on ${chain.name}; all configured providers failed.`),
+      error: coverageHint ?? `Could not fully verify wallet holdings on ${chain.name}. Please retry.`,
     },
     { status: 502 },
   );

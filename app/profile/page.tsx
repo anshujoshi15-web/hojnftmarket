@@ -89,6 +89,9 @@ const profileListingHref = (chainId: number, contract: string, tokenId: string, 
   `/nft/${chainId}/${contract}/${tokenId}?from=profile${legacy ? "&manage=1" : ""}`;
 
 type WalletNftResponse = {
+  nextOffset?: number|null;
+  nextBlock?: string | null;
+  partialScan?: boolean;
   complete?: boolean;
   coverage?: "indexed-collections";
   nfts?: WalletNft[];
@@ -193,7 +196,7 @@ function WalletProfile({ address }: { address: Address | undefined }) {
   const [missingContract,setMissingContract]=useState("");
   const [missingTokenId,setMissingTokenId]=useState("");
   const [missingNftError,setMissingNftError]=useState("");
-  const [missingNetwork, setMissingNetwork] = useState<25 | 109 | 5042>(109);
+  const [missingNetwork, setMissingNetwork] = useState<MarketplaceChainId>(109);
   const [verifyingMissingNft,setVerifyingMissingNft]=useState(false);
   const [walletNfts, setWalletNfts] = useState<WalletNft[]>([]);
   const [bulkSelection, setBulkSelection] = useState<{chainId:MarketplaceChainId;collection:string;tokenIds:string[]}|null>(null);
@@ -211,7 +214,8 @@ function WalletProfile({ address }: { address: Address | undefined }) {
   const [selectedChain, setSelectedChain] = useState<MarketplaceChainId | "all" | "wallet" | "pick">("pick");
   const [networkSelectionReady,setNetworkSelectionReady]=useState(false);
   const [explorerFallbacks, setExplorerFallbacks] = useState<ExplorerFallback[]>([]);
-  const [indexedCoverage, setIndexedCoverage] = useState<string[]>([]);
+  const [olderPages,setOlderPages]=useState<Partial<Record<MarketplaceChainId,()=>void>>>({});
+  const walletRequest=useRef<AbortController|null>(null);
   const [retry, setRetry] = useState(0);
   const [notificationSettings, setNotificationSettings] = useState({
     email: "",
@@ -221,14 +225,12 @@ function WalletProfile({ address }: { address: Address | undefined }) {
   });
 
   useEffect(()=>{
-    let saved:MarketplaceChainId | "all" | "wallet" | "pick"="all";
-    try{
-      const value=window.localStorage.getItem("aura-profile-network");
-      if(value==="all"||value==="wallet")saved=value;
-      else if(value&&isMarketplaceChainId(Number(value)))saved=Number(value) as MarketplaceChainId;
-    }catch{/* Use the connected network when storage is unavailable. */}
-    queueMicrotask(()=>{setSelectedChain(saved);setNetworkSelectionReady(true);});
-  },[]);
+    setSelectedChain("all");
+    setCollectionFilter("all");
+    setNftQuery("");
+    setStatusFilter("all");
+    setNetworkSelectionReady(true);
+  },[address]);
 
   useBrowseSnapshot(`profile:${address?.toLowerCase()}`, {
     activeTab, statusFilter, nftQuery, collectionView, collectionFilter, profileFilters, density, selectedChain, visibleCards,
@@ -248,18 +250,27 @@ function WalletProfile({ address }: { address: Address | undefined }) {
     const selected=value==="all"||value==="wallet"||value==="pick"?value:Number(value) as MarketplaceChainId;
     if(typeof selected==="number"&&!isMarketplaceChainId(selected))return;
     setSelectedChain(selected);
-    try{window.localStorage.setItem("aura-profile-network",String(selected));}catch{/* Navigation still works without storage. */}
+    setStatusFilter("all");
+    setNftQuery("");
   }
 
   useEffect(() => {
-    if (!address||!networkSelectionReady) return;
+    if (!address) {
+      setWalletNfts([]);
+      setExplorerFallbacks([]);
+      setOlderPages({});
+      setLoading(false);
+      return;
+    }
+    if (!networkSelectionReady) return;
     if(selectedChain==="pick"){
-      queueMicrotask(()=>{setWalletNfts([]);setExplorerFallbacks([]);setIndexedCoverage([]);setLoading(false);});
+      queueMicrotask(()=>{setWalletNfts([]);setExplorerFallbacks([]);setOlderPages({});setLoading(false);});
       return;
     }
     let active = true;
     const controller = new AbortController();
-    
+    walletRequest.current=controller;
+
     async function loadWalletData() {
       if (!address) return;
       
@@ -267,7 +278,7 @@ function WalletProfile({ address }: { address: Address | undefined }) {
       setHoldingsError(false);
       setWalletNfts([]);
       setExplorerFallbacks([]);
-      setIndexedCoverage([]);
+      setOlderPages({});
       try {
         // Load notification settings
         try {
@@ -293,109 +304,112 @@ function WalletProfile({ address }: { address: Address | undefined }) {
           chainIds = [selectedChain];
         }
 
-        const allNfts: WalletNft[] = [];
-        const failedExplorers: ExplorerFallback[] = [];
-        const limitedSources:string[]=[];
-        function collectHoldings(result: PromiseSettledResult<WalletNftResponse>, chainId: MarketplaceChainId) {
-          if (result.status === "fulfilled" && result.value) {
-            const data = result.value as WalletNftResponse;
-            if (data.nfts && data.nfts.length > 0) {
-              // Add chainId to each NFT from the response
-              allNfts.push(...data.nfts.map(nft => ({ ...nft, chainId })));
-            }
-            if(data.coverage==="indexed-collections"){
-              limitedSources.push(getMarketplaceChain(chainId).name);
-            }else if (data.complete === false || data.error) {
-              const reason=data.error??data.warnings?.join("; ")??"The NFT provider could not verify the full wallet history.";
-              failedExplorers.push({
-                chainId,
-                chainName: getMarketplaceChain(chainId).name,
-                url: data.explorerAddressUrl ?? `${getMarketplaceChain(chainId).explorerUrl}/address/${address}`,
-                reason,
-              });
-            }
-          } else if (result.status === "rejected") {
-            console.error(`Failed to load NFTs from chain ${chainId}:`, result.reason);
-            failedExplorers.push({
-              chainId,
-              chainName: getMarketplaceChain(chainId).name,
-              url: `${getMarketplaceChain(chainId).explorerUrl}/address/${address}`,
-              reason: "The network request failed. Retry this network or use its explorer while the provider recovers.",
+        const owner=address;
+        async function loadNetwork(chainId:MarketplaceChainId){
+          const chain=getMarketplaceChain(chainId);
+          const url=`/api/wallet-nfts?owner=${encodeURIComponent(owner)}&chainId=${chainId}&view=compact`;
+          let verifiedCovers:Set<string>|undefined;
+          function publish(items:WalletNft[]){
+            if(!active || !items.length)return;
+            const incoming=items.filter(item=>!verifiedCovers || !isShibMagazine(chainId,item.contractAddress) || verifiedCovers.has(item.tokenId));
+            setWalletNfts(previous=>{
+              const merged=new Map(previous.map(nft=>[profileListingKey(nft.chainId??109,nft.contractAddress,nft.tokenId),nft]));
+              for(const item of incoming){
+                const key=profileListingKey(chainId,item.contractAddress,item.tokenId);
+                const old=merged.get(key);
+                merged.set(key,{...item,chainId,name:item.name??old?.name??null,collection:item.collection??old?.collection??null,
+                  imageUrl:old?.imageUrl??item.imageUrl,videoUrl:item.videoUrl??old?.videoUrl,traits:item.traits??old?.traits??[]});
+              }
+              return [...merged.values()].sort((a,b)=>Number(b.chainId===109)-Number(a.chainId===109));
             });
           }
-        }
-
-        let visiblePreview: WalletNft[] = [];
-        for (let offset = 0; offset < chainIds.length; offset += 3) {
-          await Promise.all(chainIds.slice(offset, offset + 3).map(async chainId => {
-            const url = `/api/wallet-nfts?owner=${encodeURIComponent(address)}&chainId=${chainId}&view=compact`;
-            const request = async (requestUrl: string, timeoutMs: number) => {
-              const response = await fetch(requestUrl, {
-                signal: AbortSignal.any([controller.signal, AbortSignal.timeout(timeoutMs)]),
-              });
-              const data = await response.json() as WalletNftResponse;
-              if (!response.ok && !data.error) throw new Error(`Holdings service returned ${response.status}.`);
-              return data;
-            };
-            let previewNfts: WalletNft[] = [];
-            let finished = false;
-            const preview = chainId === 109
-              ? request(`${url}&preview=1`, 8_000).then(data => {
-                if (!active || finished || !data.nfts?.length) return;
-                previewNfts = data.nfts.map(nft => ({ ...nft, chainId }));
-                visiblePreview = previewNfts;
-                setWalletNfts([...allNfts, ...visiblePreview]);
-              }).catch(() => {})
-              : Promise.resolve();
-            const [result] = await Promise.allSettled([request(url, chainId === 109 ? 60_000 : 30_000)]);
-            finished = true;
-            await preview;
-            if (!active) return;
-            collectHoldings(result, chainId);
-            if (result.status === "rejected" || result.value.complete === false) {
-              const known = new Set(allNfts.filter(nft => nft.chainId === chainId)
-                .map(nft => `${nft.contractAddress.toLowerCase()}:${nft.tokenId}`));
-              allNfts.push(...previewNfts.filter(nft => !known.has(`${nft.contractAddress.toLowerCase()}:${nft.tokenId}`)));
+          async function request(suffix:string,timeoutMs:number){
+            const response=await fetch(url+suffix,{
+              signal:AbortSignal.any([controller.signal,AbortSignal.timeout(timeoutMs)]),
+              cache:"no-store",
+            });
+            const data=await response.json() as WalletNftResponse;
+            if(!response.ok || data.error)throw new Error(data.error??"Holdings unavailable");
+            return data;
+          }
+          async function loadMagazine(){
+            const ids=new Set<string>();
+            let complete=true;
+            let offset:number|null=0;
+            while(active && offset!==null){
+              const page:WalletNftResponse=await request("&magazine=1&offset="+offset,25000);
+              for(const cover of page.nfts??[])ids.add(cover.tokenId);
+              if(page.partialScan)complete=false;
+              publish(page.nfts??[]);
+              offset=page.nextOffset!=null && page.nextOffset>offset?page.nextOffset:null;
             }
-            if (chainId === 109) visiblePreview = [];
-            setWalletNfts([...allNfts, ...visiblePreview]);
-            setExplorerFallbacks([...failedExplorers]);
-            setIndexedCoverage([...limitedSources]);
-          }));
-          if (!active) return;
-        }
-
-        for (const manualChainId of [25, 109, 5042] as const) {
-          if (!chainIds.includes(manualChainId)) continue;
-          try {
-            const saved = JSON.parse(localStorage.getItem(`hoj:${getMarketplaceChain(manualChainId).slug}-nfts:${address.toLowerCase()}`) ?? "[]") as Array<{contract:string;tokenId:string}>;
-            if (Array.isArray(saved)) {
-              const verified = await Promise.allSettled(saved.slice(0, 50).map(async item => {
-                const params = new URLSearchParams({ owner: address, chainId: String(manualChainId), contract: item.contract, tokenId: item.tokenId });
-                const response = await fetch(`/api/wallet-nfts/verify?${params}`, { signal: controller.signal });
-                if (!response.ok) return null;
-                return (await response.json() as {nft:WalletNft}).nft;
+            if(active && complete){
+              verifiedCovers=ids;
+              setWalletNfts(previous=>previous.filter(item=>!isShibMagazine(item.chainId??109,item.contractAddress)||ids.has(item.tokenId)));
+            }
+          }
+          async function restoreSaved(){
+            const saved=JSON.parse(localStorage.getItem(`hoj:${chain.slug}-nfts:${owner.toLowerCase()}`)??"[]") as Array<{contract:string;tokenId:string}>;
+            if(!Array.isArray(saved))return;
+            for(let i=0;active && i<saved.length;i+=4){
+              await Promise.allSettled(saved.slice(i,i+4).map(async item=>{
+                const params=new URLSearchParams({owner,chainId:String(chainId),contract:item.contract,tokenId:item.tokenId});
+                const response=await fetch(`/api/wallet-nfts/verify?${params}`,{signal:controller.signal});
+                if(response.ok)publish([(await response.json() as {nft:WalletNft}).nft]);
               }));
-              for (const result of verified) {
-                if (result.status !== "fulfilled" || !result.value) continue;
-                const nft = result.value;
-                const index = allNfts.findIndex(item => item.chainId === manualChainId && item.contractAddress.toLowerCase() === nft.contractAddress.toLowerCase() && item.tokenId === nft.tokenId);
-                if (index < 0) allNfts.push(nft);
-                else allNfts[index] = { ...nft, ...allNfts[index], quantity: nft.quantity };
+            }
+          }
+          let cursor:string|null=null;
+          let interrupted=false;
+          let busy=false;
+          async function loadOlder(){
+            if(!active || busy)return;
+            busy=true;
+            setOlderPages(old=>({...old,[chainId]:undefined}));
+            // Avoid unbounded scans on chains with small public RPC log windows.
+            const limit=chainId===109?12:3;
+            for(let page=0;active && cursor && page<limit;page++){
+              try{
+                const data=await request("&paged=1&before="+encodeURIComponent(cursor),55000);
+                publish(data.nfts??[]);
+                interrupted ||= !!data.partialScan;
+                cursor=data.nextBlock??null;
+                if(data.partialScan)break;
+              }catch{
+                interrupted=true;
+                break;
               }
             }
-          } catch { /* Provider holdings still display if saved NFT verification fails. */ }
+            busy=false;
+            if(!active)return;
+            if(cursor && !interrupted)setOlderPages(old=>({...old,[chainId]:loadOlder}));
+            if(interrupted)setExplorerFallbacks(old=>old.some(x=>x.chainId===chainId)?old:[...old,{
+              chainId,chainName:chain.name,url:`${chain.explorerUrl}/address/${owner}`,
+              reason:"Some transfers or balances could not be verified. You can retry or add an NFT by contract and token ID.",
+            }]);
+          }
+          async function discover(){
+            try{
+              const indexed=await request("&paged=1",chainId===109?12000:24000);
+              publish(indexed.nfts??[]);
+              if(indexed.complete)return;
+              cursor=indexed.nextBlock??"latest";
+            }catch{cursor="latest";}
+            await loadOlder();
+          }
+          await Promise.all([discover(),restoreSaved().catch(()=>{}),chainId===109?loadMagazine().catch(()=>{}):undefined]);
         }
-        if (!active) return;
-
-        setWalletNfts(allNfts);
-        setExplorerFallbacks(failedExplorers);
-        setIndexedCoverage(limitedSources);
-        setLoading(false);
-
+        const queue=chainIds.filter(id=>id!==109);
+        async function worker(){
+          while(active){
+            const id=queue.shift();
+            if(id===undefined)return;
+            await loadNetwork(id);
+          }
+        }
+        await Promise.all([chainIds.includes(109)?loadNetwork(109):undefined,worker(),worker(),worker()]);
       } catch (error) {
         if (active) {
-          setWalletNfts([]);
           setHoldingsError(true);
           console.error("Failed to load wallet data:", error);
         }
@@ -609,7 +623,7 @@ function WalletProfile({ address }: { address: Address | undefined }) {
   const magazineCount = walletNfts.filter(nft => isShibMagazine(nft.chainId ?? 109, nft.contractAddress)).length;
   const magazineFilter = `${shibMagazine.chainId}:${shibMagazine.contract}`;
   const holdingsNetwork = selectedChain === "wallet" ? walletChainId : selectedChain;
-  const manualChain = holdingsNetwork === 25 || holdingsNetwork === 109 || holdingsNetwork === 5042 ? holdingsNetwork : missingNetwork;
+  const manualChain = typeof holdingsNetwork==="number" && isMarketplaceChainId(holdingsNetwork) ? holdingsNetwork : missingNetwork;
   const activeListingChain = selectedChain === "wallet" && walletChainId in marketplaceChains ? walletChainId as MarketplaceChainId : selectedChain;
   const filteredListings = activeListingChain === "all" 
     ? listings 
@@ -807,14 +821,16 @@ function WalletProfile({ address }: { address: Address | undefined }) {
         {(activeTab === "portfolio" || activeTab === "listings") && partialListingNetworks.length > 0 &&
           <p role="status">Full listing history is unavailable on {partialListingNetworks.join(", ")}. <button type="button" onClick={() => refreshPrices.current()}>Refresh prices</button></p>}
 
-        {activeTab==="portfolio"&&address&&(holdingsNetwork===25||holdingsNetwork===109||holdingsNetwork===5042||holdingsNetwork==="all")&&<details className="aura-profile-missing"><summary>Add a missing NFT</summary><form className="nft-inline-search profile-nft-search" onSubmit={async event=>{
+        {activeTab==="portfolio"&&address&&(holdingsNetwork==="all" || (typeof holdingsNetwork==="number" && isMarketplaceChainId(holdingsNetwork)))&&<details className="aura-profile-missing"><summary>Add a missing NFT</summary><form className="nft-inline-search profile-nft-search" onSubmit={async event=>{
           event.preventDefault();
           setMissingNftError("");
           setVerifyingMissingNft(true);
           try {
             const params=new URLSearchParams({owner:address,chainId:String(manualChain),contract:missingContract.trim(),tokenId:missingTokenId.trim()});
-            const response=await fetch(`/api/wallet-nfts/verify?${params}`);
+            const signal=walletRequest.current?.signal;
+            const response=await fetch(`/api/wallet-nfts/verify?${params}`,{signal});
             const data=await response.json() as {nft?:WalletNft;error?:string};
+            if(signal?.aborted)return;
             if(!response.ok||!data.nft)throw new Error(data.error??"Could not verify this NFT.");
             const nft=data.nft;
             setWalletNfts(previous=>previous.some(item=>item.chainId===manualChain&&item.contractAddress.toLowerCase()===nft.contractAddress.toLowerCase()&&item.tokenId===nft.tokenId)
@@ -829,15 +845,17 @@ function WalletProfile({ address }: { address: Address | undefined }) {
           } catch(error) {setMissingNftError(error instanceof Error?error.message:"Could not verify this NFT.");}
           finally {setVerifyingMissingNft(false);}
         }}>
-          {holdingsNetwork === "all" && <select aria-label="NFT network" value={manualChain} onChange={event => setMissingNetwork(event.target.value === "25" ? 25 : event.target.value === "109" ? 109 : 5042)}>
-            <option value={25}>Cronos</option><option value={109}>Shibarium</option><option value={5042}>Arc</option>
+          {holdingsNetwork === "all" && <select aria-label="NFT network" value={manualChain} onChange={event=>setMissingNetwork(Number(event.target.value) as MarketplaceChainId)}>
+            {Object.values(marketplaceChains).map(chain=><option key={chain.id} value={chain.id}>{chain.name}</option>)}
           </select>}
           <input aria-label="NFT contract address" placeholder="Contract address" value={missingContract} onChange={event=>setMissingContract(event.target.value)} required/>
           <input aria-label="NFT token ID" placeholder="Token ID" value={missingTokenId} onChange={event=>setMissingTokenId(event.target.value)} required/>
           <button type="submit" disabled={verifyingMissingNft}>{verifyingMissingNft?"Verifying…":"Add NFT"}</button>
           {missingNftError&&<span role="alert">{missingNftError}</span>}
         </form></details>}
-        {activeTab==="portfolio"&&indexedCoverage.length>0&&<p className="royal-holdings-coverage-note">{indexedCoverage.join(", ")} automatic discovery may miss some NFTs. Use Add a missing NFT to verify one directly.</p>}
+        {activeTab==="portfolio" && Object.values(marketplaceChains).map(chain=>olderPages[chain.id] &&
+          <button key={chain.id} type="button" className="royal-view-all" onClick={olderPages[chain.id]}>Check older {chain.name} transfers</button>
+        )}
         {activeTab==="portfolio"&&explorerFallbacks.length > 0 && (
           <div className="royal-explorer-fallbacks" role="status">
             <div>
@@ -914,7 +932,7 @@ function WalletProfile({ address }: { address: Address | undefined }) {
                 ) : (
                   <div className="royal-empty-state">
                     <ImageIcon size={48} />
-                    <h2>{walletNfts.length ? "No NFTs match your filters" : (holdingsError || explorerFallbacks.length > 0) ? "Couldn’t load all holdings" : "No NFTs found on this network"}</h2>
+                    <h2>{walletNfts.length ? "No NFTs match your filters" : (holdingsError || explorerFallbacks.length > 0) ? "Couldn’t load all holdings" : Object.values(olderPages).some(Boolean) ? "No NFTs found in the checked blocks" : "No NFTs found on this network"}</h2>
                     {walletNfts.length ? <button onClick={clearCollectionFilters}>Clear filters</button> : (holdingsError || explorerFallbacks.length > 0) ? <button onClick={() => setRetry(value => value + 1)}>Retry loading</button> : <Link href="/market">Explore Market</Link>}
                   </div>
                 )}

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createPublicClient, getAddress, http, maxUint256 } from "viem";
 import { env } from "@runtime-env";
-import { getMarketplaceChain, tokenUrl } from "@/lib/marketplace-chains";
+import { getMarketplaceChain, isMarketplaceChainId, tokenUrl } from "@/lib/marketplace-chains";
 import { directIpfsImageUrl, nftMedia } from "@/lib/nft-media";
 import { arcAnimation, arcImage, getArcNft } from "@/lib/opensea-nft";
 
@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Enter a valid wallet and NFT contract address." }, { status: 400 });
   }
   const chainId = Number(params.get("chainId") ?? 5042);
-  if (chainId !== 25 && chainId !== 109 && chainId !== 5042) return NextResponse.json({ error: "Choose Cronos, Shibarium, or Arc." }, { status: 400 });
+  if (!isMarketplaceChainId(chainId)) return NextResponse.json({ error: "Choose a supported network." }, { status: 400 });
   const canonicalTokenId = BigInt(tokenId).toString();
   const chain = getMarketplaceChain(chainId);
   const runtime = env as unknown as Record<string, string | undefined>;

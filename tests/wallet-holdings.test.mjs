@@ -127,3 +127,79 @@ test("Cronos falls back to supported RPC log windows when indexed collections ar
     assert.deepEqual(body.nfts.map(nft=>nft.tokenId),["7"]);
   }finally{globalThis.fetch=originalFetch;}
 });
+
+function mockWalletRpc(t, respond){
+  t.mock.method(globalThis,"fetch",async(url,options)=>{
+    if(!options?.body)return new Response("Explorer down",{status:530});
+    const payload=JSON.parse(options.body);
+    const reply=({id,method,params})=>({jsonrpc:"2.0",id,result:respond(method,params)});
+    return Response.json(Array.isArray(payload)?payload.map(reply):reply(payload));
+  });
+}
+const word=value=>"0x"+BigInt(value).toString(16).padStart(64,"0");
+
+test("profile enumerates magazine covers directly while the explorer is offline",async t=>{
+  const {GET}=await loadModule("app/api/wallet-nfts/route.ts");
+  mockWalletRpc(t,(method,params)=>{
+    if(method==="eth_blockNumber")return "0x100";
+    const {data,to}=params[0];
+    assert.equal(to.toLowerCase(),contract.toLowerCase());
+    assert.equal(params[1],"0x100");
+    if(data.startsWith("0x70a08231"))return word(102);
+    assert.ok(data.startsWith("0x2f745c59"));
+    return word(BigInt("0x"+data.slice(-64))+250004n);
+  });
+  const url=request.url+"&view=compact&magazine=1";
+  const page=await (await GET(new Request(url))).json();
+  assert.equal(page.nfts.length,100);
+  assert.equal(page.nextOffset,100);
+  const last=await (await GET(new Request(url+"&offset=100"))).json();
+  assert.equal(last.nextOffset,null);
+  assert.deepEqual(last.nfts.map(n=>n.tokenId),["250104","250105"]);
+  assert.equal(last.nfts[0].collection,"Shib Magazine Covers");
+  assert.match(last.nfts[0].imageUrl,/tokenId=250104/);
+});
+
+test("Shibarium fallback deduplicates incoming transfers and checks current holders and balances",async t=>{
+  const {GET}=await loadModule("app/api/wallet-nfts/route.ts");
+  mockWalletRpc(t,(method,params)=>{
+    if(method==="eth_blockNumber")return "0x400000";
+    const filter=params[0];
+    if(method==="eth_getLogs"){
+      assert.ok(BigInt(filter.toBlock)-BigInt(filter.fromBlock)<1000000n);
+      if(Array.isArray(filter.topics[0]))return [{address:contract,topics:[filter.topics[0][0],word(0),word(0),word(owner)],data:word(3)+word(5).slice(2)}];
+      return [1,1,2].map(id=>({address:contract,topics:[filter.topics[0],word(0),word(owner),word(id)],data:"0x"}));
+    }
+    return filter.data.startsWith("0x00fdd58e")?word(2):word(filter.data.endsWith("1")?owner:contract);
+  });
+  const page=await (await GET(new Request(request.url+"&paged=1&before=1999999"))).json();
+  assert.equal(page.complete,true);
+  assert.deepEqual(page.nfts.map(n=>[n.tokenId,n.quantity]).sort(),[["1","1"],["3","2"]]);
+});
+
+test("all networks recover ERC721 and batch ERC1155 holdings with a history cursor", async t=>{
+  const {GET}=await loadModule("app/api/wallet-nfts/route.ts");
+  const {marketplaceChains}=await loadModule("lib/marketplace-chains.ts");
+  const {encodeAbiParameters}=await import("viem");
+  mockWalletRpc(t,(method,params)=>{
+    if(method==="eth_blockNumber")return "0x2000000";
+    const f=params[0];
+    if(method==="eth_getLogs"){
+      if(Array.isArray(f.topics[0]))return [{
+        address:contract, topics:[f.topics[0][1],word(0),word(0),word(owner)],
+        data:encodeAbiParameters([{type:"uint256[]"},{type:"uint256[]"}],[[3n,4n],[5n,1n]])
+      }];
+      return [{address:contract,topics:[f.topics[0],word(0),word(owner),word(42)],data:"0x"}];
+    }
+    if(method==="eth_call")return f.data.startsWith("0x00fdd58e")?word(f.data.endsWith("3")?2:0):word(owner);
+    throw new Error(method);
+  });
+  for(const id of Object.keys(marketplaceChains)){
+    const res=await GET(new Request(request.url.replace("109",id)+"&view=compact&paged=1&before=latest"));
+    const page=await res.json();
+    assert.deepEqual(page.nfts.map(n=>[n.tokenId,n.quantity]).sort(),[["3","2"],["42","1"]],id);
+    assert.equal(page.complete,false);
+    assert.equal(page.partialScan,false);
+    assert.ok(BigInt(page.nextBlock)<0x2000000n);
+  }
+});
