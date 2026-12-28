@@ -555,7 +555,7 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
         </details>
         <details className="royal-nft-accordion">
           <summary><History size={17}/><span>Price history</span><ChevronDown size={17}/></summary>
-          <div className="royal-nft-accordion-body"><NftPriceHistory chainId={marketChainId} contract={contract} tokenId={tokenId} currency={chain.currency} refreshKey={historyRefreshKey} legacy={legacy}/></div>
+          <div className="royal-nft-accordion-body"><NftPriceHistory chainId={marketChainId} contract={contract} tokenId={tokenId} refreshKey={historyRefreshKey} legacy={legacy}/></div>
         </details>
         <details className="royal-nft-accordion">
           <summary><Info size={17}/><span>About</span><ChevronDown size={17}/></summary>

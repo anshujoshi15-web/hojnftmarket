@@ -545,5 +545,5 @@ async function buildIndex(config:Config,scope:string,db?:D1Database){
   const checked=verified.filter((item):item is Listing=>item!==null).sort((a,b)=>b.updatedBlock-a.updatedBlock);
   const active=checked.filter(item=>!item.currency);
   const caughtUp=start>safeLatest&&(!!db||fromBlock===deployBlock);
-  return {stale:false,verificationFailed,tokenListings:checked.filter(item=>item.currency),listings:active,collections:summarizeCollections(chainId,active),offers,activity:activity.filter(e=>!e.currency).sort((a,b)=>b.timestamp-a.timestamp||b.blockNumber-a.blockNumber||b.logIndex-a.logIndex).slice(0,100),sync:{safeLatest,syncedThrough:Math.min(start-1,safeLatest),caughtUp,logsProcessed},syncError:verificationFailed?"Some listings could not be verified and are hidden. Please retry.":scanError??null};
+  return {stale:false,verificationFailed,tokenActivity:activity.filter(e=>e.currency).slice(-100),tokenListings:checked.filter(item=>item.currency),listings:active,collections:summarizeCollections(chainId,active),offers,activity:activity.filter(e=>!e.currency).sort((a,b)=>b.timestamp-a.timestamp||b.blockNumber-a.blockNumber||b.logIndex-a.logIndex).slice(0,100),sync:{safeLatest,syncedThrough:Math.min(start-1,safeLatest),caughtUp,logsProcessed},syncError:verificationFailed?"Some listings could not be verified and are hidden. Please retry.":scanError??null};
 }
