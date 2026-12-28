@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Copy, Download, Image as Picture, Share2, X } from "lucide-react";
+import { directIpfsImageUrl } from "../../lib/nft-media";
 import styles from "./nft-share-card.module.css";
 
 type Card = {
   title: string; collection?: string | null; network: string; token: string;
   image?: string | null; video?: string | null; fallback: string;
-  sale?: string; floor?: string; listing?: string; complete: boolean; legacy: boolean;
+  checking?: boolean; edition?: boolean; sale?: string; floor?: string; listing?: string; complete: boolean; legacy: boolean;
 };
 
 async function loadImage(src: string) {
@@ -22,7 +23,24 @@ async function loadImage(src: string) {
 
 async function artwork(card: Card) {
   const sources = [...new Set([card.image,card.fallback].filter((src):src is string=>!!src))];
-  const images = sources.map(src=>loadImage(src));
+  // The page can display a redirect that a CORS-enabled canvas cannot read.
+  // Use Next's same-origin image optimizer for a bounded, exportable rendition.
+  const candidates = new Set(sources);
+  for (const src of sources) {
+    const raw = src.startsWith("/api/nft-image?")
+      ? new URL(src, location.origin).searchParams.get("source") : src;
+    const remote = raw?.startsWith("https://") ? raw : directIpfsImageUrl(raw);
+    if (remote) candidates.add("/_next/image?url="+encodeURIComponent(remote)+"&w=1080&q=75");
+  }
+  const images = Array.from(candidates, loadImage);
+  // A resolver without a source can redirect to a cached provider rendition.
+  // Optimize its public URL only if direct access fails.
+  if (card.fallback.startsWith("/api/nft-image?")) {
+    const resolver = "https://aura.thehouseofjoshi.com" + card.fallback;
+    images.push(images[sources.indexOf(card.fallback)].catch(() =>
+      loadImage("/_next/image?url="+encodeURIComponent(resolver)+"&w=1080&q=75")
+    ));
+  }
   if (card.video) {
     images.push(new Promise<HTMLImageElement>((resolve,reject)=>{
       const video=document.createElement("video");
@@ -44,7 +62,7 @@ async function artwork(card: Card) {
   return Promise.any(images);
 }
 
-function render(card:Card, art:HTMLImageElement|null, crest:HTMLImageElement|null) {
+function render(card:Card, art:HTMLImageElement, crest:HTMLImageElement|null) {
   const canvas=document.createElement("canvas");
   canvas.width=canvas.height=1200;
   const c=canvas.getContext("2d")!;
@@ -110,9 +128,6 @@ function render(card:Card, art:HTMLImageElement|null, crest:HTMLImageElement|nul
       const u=600+dx*(w/2+14),v=500+dy*(h/2+14);
       line(u,v,u-40*dx,v);line(u,v,u,v-40*dy);
     }
-  } else {
-    if(crest)c.drawImage(crest,360,215,480,426);
-    text(card.token,600,710,990,64,true,gold);
   }
   text(card.collection || card.network,600,906,1040,30,false,gold);
   text(card.title,600,963,1040,59,true);
@@ -120,9 +135,10 @@ function render(card:Card, art:HTMLImageElement|null, crest:HTMLImageElement|nul
   line(80,1010,1120,1010);
   const stats=[
     ["LAST SALE",card.sale],
-    ["LISTING",card.listing],
+    [card.edition?"FROM · PER EDITION":"LISTED PRICE",card.listing],
     [card.complete?"COLLECTION FLOOR":"OBSERVED LOW",card.floor],
   ].filter(([,v])=>v);
+  if(card.listing && card.listing.length>20) stats.splice(0,stats.length,["LISTED PRICE"+(card.edition?" · PER EDITION":""),card.listing]);
   if(stats.length) {
     const width=1080/stats.length;
     stats.forEach(([label,value],i)=>{
@@ -146,10 +162,12 @@ export function NftShareCard(card:Card) {
 
 function ShareDialog({card,close}:{card:Card;close:()=>void}) {
   const ref=useRef<HTMLDialogElement>(null);
-  const [preview,setPreview]=useState<{url:string;file:File;missing:boolean}>();
+  const [result,setPreview]=useState<{url:string;file:File;key:string}>();
+  const media = useRef<{key:string;promise:Promise<HTMLImageElement>} | null>(null);
   const [status,setStatus]=useState("");
   const [attempt,retry]=useState(0);
   const key=JSON.stringify(card);
+  const preview = result?.key === key ? result : undefined;
   useEffect(()=>{
     const dialog=ref.current!;
     dialog.showModal();
@@ -160,16 +178,18 @@ function ShareDialog({card,close}:{card:Card;close:()=>void}) {
     const data:Card=JSON.parse(key);
     setPreview(undefined);
     setStatus("");
-    const timer=window.setTimeout(()=>setStatus("Artwork is taking longer than usual."),9000);
-    Promise.all([artwork(data).catch(()=>null),loadImage("/aura-logo.svg").catch(()=>null)])
+    const mediaKey=JSON.stringify([data.image,data.video,data.fallback,attempt]);
+    if(media.current?.key!==mediaKey) media.current={key:mediaKey,promise:artwork(data)};
+    const timer=window.setTimeout(()=>setStatus(data.checking?"Checking the listing price…":"Artwork is taking longer than usual."),9000);
+    Promise.all([media.current.promise,loadImage("/aura-logo.svg").catch(()=>null)])
       .then(async ([art,crest])=>{
-        if(!active)return;
+        if(!active || data.checking)return;
         const blob=await render(data,art,crest);
         if(!active)return;
         url=URL.createObjectURL(blob);
-        setPreview({url,file:new File([blob],`AURA-${data.network}-${data.token.replace("#","")}.png`,{type:"image/png"}),missing:!art});
+        setPreview({url,file:new File([blob],`AURA-${data.network}-${data.token.replace("#","")}.png`,{type:"image/png"}),key});
         setStatus("");
-      }).catch(()=>{if(active)setStatus("Unable to create the image.");})
+      }).catch(()=>{if(active)setStatus("Could not load the NFT artwork. Retry to create the card.");})
       .finally(()=>clearTimeout(timer));
     return ()=>{active=false;clearTimeout(timer);if(url)URL.revokeObjectURL(url);};
   },[key,attempt]);
@@ -218,7 +238,7 @@ function ShareDialog({card,close}:{card:Card;close:()=>void}) {
     onCancel={close} onClick={e=>{if(e.target===ref.current)close();}}>
     <div className={styles.content}>
       <header><h2 id="share-title">Share card</h2><button aria-label="Close share card" onClick={close}><X size={19}/></button></header>
-      {preview?<img src={preview.url} alt={card.title+" square AURA share card"}/>:<div className={styles.loading}>Preparing your card…</div>}
+      {preview?<img src={preview.url} alt={card.title+" square AURA share card"}/>:<div className={styles.loading}>{status || (card.checking?"Checking listing price…":"Preparing your card…")}</div>}
       <button className={styles.pair} disabled={!preview} onClick={()=>void share()}><Share2 size={16}/>Share card + AURA link</button>
       <div className={styles.permalink}>{link}</div>
       <div className={styles.actions}>
@@ -227,8 +247,8 @@ function ShareDialog({card,close}:{card:Card;close:()=>void}) {
         <button onClick={()=>void copy(false)}><Copy size={16}/>Copy link</button>
 
       </div>
-      <div role="status">{status|| (preview?.missing?"Artwork unavailable. Showing the AURA crest.":"")}</div>
-      {(preview?.missing||(!preview&&status))&&<button onClick={()=>retry(i=>i+1)}>Retry artwork</button>}
+      <div role="status">{preview && status}</div>
+      {(!preview&&status)&&<button onClick={()=>retry(i=>i+1)}>Retry artwork</button>}
       <p>Share on social</p>
       <small>These links open a post with the NFT URL. Attach the downloaded card to include the exact image.</small>
       {preview && <div className={styles.actions}>{targets.map(([label,href])=><a key={label} href={href} onClick={()=>void savePair()} aria-disabled={!preview} target="_blank" rel="noopener noreferrer">{label} ↗</a>)}</div>}

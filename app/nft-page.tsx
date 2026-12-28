@@ -62,6 +62,7 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
   const chain=getMarketplaceChain(marketChainId);
   const marketplaceLive=chain.marketplaceStatus==="live";
   const[nft,setNft]=useState<Nft|null>(null);
+  const [indexChecked,setIndexChecked]=useState(false);
   const[indexer,setIndexer]=useState<Indexer|null>(null);
   const[walletCollectionItems,setWalletCollectionItems]=useState<Array<{tokenId:string;name:string;imageUrl:string|null;videoUrl?:string|null}>>([]);
   const thumbnailStripRef=useRef<HTMLDivElement>(null);
@@ -100,9 +101,9 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
   const{data:isEdition,isError:standardReadFailed}=useReadContract({address:nftAddress,abi:erc1155Abi,functionName:"supportsInterface",args:["0xd9b67a26"],chainId:marketChainId,query:{enabled:valid}});
   const{data:editionSupply}=useReadContract({address:nftAddress,abi:erc1155SupplyAbi,functionName:"totalSupply",args:[parsedTokenId],chainId:marketChainId,query:{enabled:valid&&isEdition===true}});
   const erc721Candidate=isEdition===false||standardReadFailed;
-  const{data:owner,refetch:refetchOwner}=useReadContract({address:nftAddress,abi:erc721Abi,functionName:"ownerOf",args:[parsedTokenId],chainId:marketChainId,query:{enabled:valid&&erc721Candidate,refetchInterval:30_000}});
+  const{data:owner,isLoading:ownerLoading,refetch:refetchOwner}=useReadContract({address:nftAddress,abi:erc721Abi,functionName:"ownerOf",args:[parsedTokenId],chainId:marketChainId,query:{enabled:valid&&erc721Candidate,refetchInterval:30_000}});
   const{data:directListing,refetch:refetchListing,isLoading:listingLoading,dataUpdatedAt:listingCheckedAt,isError:listingReadFailed}=useReadContract({address:marketplaceAddress,abi:marketplaceAbi,functionName:"getListing",args:[nftAddress,parsedTokenId],chainId:marketChainId,query:{enabled:valid&&marketplaceLive&&marketplaceAddress!==zeroAddress&&erc721Candidate,refetchInterval:MARKETPLACE_REFRESH_INTERVAL}});
-  const{data:marketVersion}=useReadContract({address:marketplaceAddress,abi:marketplaceAbi,functionName:"marketplaceVersion",chainId:marketChainId,query:{enabled:valid&&marketplaceLive&&marketplaceAddress!==zeroAddress}});
+  const{data:marketVersion,isLoading:versionLoading}=useReadContract({address:marketplaceAddress,abi:marketplaceAbi,functionName:"marketplaceVersion",chainId:marketChainId,query:{enabled:valid&&marketplaceLive&&marketplaceAddress!==zeroAddress}});
 
   const polygonTokenMarket = valid && marketChainId === 137 && erc721Candidate && (marketVersion ?? 0n) >= 6n;
   const { data: wethAllowed } = useReadContract({
@@ -143,15 +144,17 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
 
   useEffect(()=>{let active=true;void(async()=>{
     if(!valid){setError("This NFT link is not valid.");return;}
-    const[metadataResult,indexerResult]=await Promise.allSettled([
-      loadMetadata(),
-      fetch(`/api/indexer?chainId=${chainId}${legacy?"&legacy=1":""}`).then(async response=>{if(!response.ok)throw new Error("Marketplace activity is unavailable.");return await response.json() as Indexer;}),
-    ]);
-    if(!active)return;
-    if(metadataResult.status==="rejected")setError(metadataResult.reason instanceof Error?metadataResult.reason.message:"NFT metadata is unavailable.");
-    if(indexerResult.status==="fulfilled"){
-      setIndexer(indexerResult.value);
-    }
+    void loadMetadata().catch(reason=>{
+      if(active)setError(reason instanceof Error?reason.message:"NFT metadata is unavailable.");
+    });
+    try {
+      const response=await fetch(`/api/indexer?chainId=${chainId}${legacy?"&legacy=1":""}`);
+      if(response.ok){
+        const snapshot=await response.json() as Indexer;
+        if(active)setIndexer(snapshot);
+      }
+    } catch { /* The periodic indexer refresh retries independently of metadata. */ }
+    finally { if(active)setIndexChecked(true); }
   })();return()=>{active=false;};},[chainId,loadMetadata,valid,legacy]);
 
   useEffect(()=>{
@@ -367,6 +370,22 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
     }catch{setStatus("Your browser could not save the cart. Please try Buy now instead.");}
   }
 
+  const editionLow = isEdition && !indexer?.stale
+    ? indexer?.listings.reduce<bigint | undefined>((low,row)=>{
+        if(row.tokenType!=="ERC-1155" || row.tokenId!==tokenId || row.nftAddress.toLowerCase()!==contract.toLowerCase())return low;
+        const price=BigInt(row.price);
+        return price>0n && (low===undefined || price<low) ? price : low;
+      },undefined) : undefined;
+  const sharePrice = isEdition
+    ? editionLow ? formatEther(editionLow)+" "+chain.currency : undefined
+    : [wethListing && formatEther(wethListing.price)+" WETH",
+       listing && listing.tokenType!=="ERC-1155" && formatEther(BigInt(listing.price))+" "+chain.currency]
+      .filter(Boolean).join(" · ") || undefined;
+  const checkingPrice = valid && marketplaceLive && !sharePrice && (
+    marketConfig?.key!==configKey || (!erc721Candidate && !isEdition) ||
+    (isEdition ? !indexChecked && !indexer : listingLoading || (marketChainId===137 && (versionLoading || tokenLoading || (!!tokenListing?.price && ownerLoading))))
+  );
+
   const offerAction = !isOwner && !isEdition && (
     <button className="royal-secondary-action" onClick={()=>{setActiveTab("orders");document.querySelector(".royal-nft-tabs")?.scrollIntoView({behavior:"smooth",block:"start"});}}>Make offer <ArrowUpRight size={15}/></button>
   );
@@ -415,7 +434,7 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
           sale={lastSale?.price ? formatEther(BigInt(lastSale.price))+" "+chain.currency : undefined}
           floor={collectionFloor && !indexer?.stale ? collectionFloor+" "+chain.currency : undefined}
           complete={completeFloor}
-          listing={wethListing ? formatEther(wethListing.price)+" WETH" : listing ? formatEther(BigInt(listing.price))+" "+chain.currency : undefined}
+          listing={sharePrice} checking={checkingPrice} edition={!!isEdition}
         />
         <button className={favorite.favorite?"active":""} onClick={favorite.toggle} aria-label={favorite.favorite?"Remove from favorites":"Add to favorites"} title={favorite.favorite?"Remove from favorites":"Add to favorites"}>
           <Heart size={16} fill={favorite.favorite?"currentColor":"none"}/>
