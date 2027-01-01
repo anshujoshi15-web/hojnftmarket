@@ -210,7 +210,7 @@ function Editor({ pictures, close, save, offline }: {
               onChange={e => setCrops({...crops, [slot]: {...crop, [axis]: e.target.valueAsNumber}})}/>
           </label>)}
         <div className={styles.actions}>
-          <label className={styles.upload}>{crop || draft[slot] ? "Change" : "Upload"} {title.toLowerCase()}
+          <label data-aura-button className={styles.upload}>{crop || draft[slot] ? "Change" : "Upload"} {title.toLowerCase()}
             <input type="file" disabled={busy} accept="image/jpeg,image/png,image/webp" onChange={e => {
               const file = e.target.files?.[0];
               e.target.value = "";
@@ -228,7 +228,7 @@ function Editor({ pictures, close, save, offline }: {
     {error && <p role="alert">{error}</p>}
     <div className={styles.footer}>
       <button type="button" onClick={close}>Cancel</button>
-      <button className={styles.save} type="button" disabled={busy} onClick={submit}>{busy ? "Please wait…" : offline ? "Save on this device" : "Save changes"}</button>
+      <button data-aura-primary className={styles.save} type="button" disabled={busy} onClick={submit}>{busy ? "Please wait…" : offline ? "Save on this device" : "Save changes"}</button>
     </div>
   </>;
 }

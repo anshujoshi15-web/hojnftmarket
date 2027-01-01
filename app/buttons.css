@@ -1,0 +1,120 @@
+/* Keep each control's existing dimensions, icon shape and responsive layout.
+   The inset rim also works on compact controls without a CSS border. */
+:root {
+  --key-face: linear-gradient(180deg,#393631 0%,#282622 46%,#201e1c 54%,#292621 100%);
+  --key-ink: #fff2d7;
+  --key-rim: #897453;
+  --key-edge: #110f0c;
+  --key-shadow: rgb(0 0 0 / 34%);
+  --key-focus: #ffe2a1;
+  --key-glint: rgb(255 243 208 / 18%);
+}
+:root[data-theme="light"] {
+  --key-face: linear-gradient(180deg,#fffefa,#fff9ee 45%,#f8efdd 55%,#f5e8cf);
+  --key-ink: #402e1c;
+  --key-rim: #ba9e69;
+  --key-edge: #b49a70;
+  --key-shadow: rgb(85 51 8 / 16%);
+  --key-focus: #754507;
+  --key-glint: white;
+}
+
+body :is(.aura-page-frame, .court-topbar, .court-mobile-menu, .court-footer,
+  #item-viewer, .cart-backdrop, .profile-listing-dialog, .royal-modal, dialog:not([data-rk] dialog))
+:is(button, .court-topbar-icon, [data-aura-button], .nft-card-buy-now, .royal-primary-button,
+  .royal-secondary-button, .royal-secondary-action, .royal-view-all, .market-cart-button,
+  .profile-listing-primary, .hoj-cart-checkout, .cart-buy, .cart-page-link,
+  .astrals-discover-action, .hoj-profile-withdraw-link, .aura-profile-card-actions a,
+  .royal-nft-actions a, .hoj-cart-empty a, .spotlight-actions a):not(:where(.wallet-nft, .royal-nft-thumb, .aura-exhibition-open, .aura-profile-address,
+  .aura-profile-collection, .aura-theme-toggle-mobile, [role="tab"], [role="option"],
+  [role="menuitem"], .royal-nft-tabs *, .royal-profile-tabs *, .royal-collection-tabs *,
+  .royal-blockchain-details dd *, .nft-inline-search *, .spotlight-room *,
+  .royal-nft-image > button:not(.royal-expand-button), button:has(> img:only-child))) {
+  --face: var(--key-face);
+  --ink-color: var(--key-ink);
+  --rim: var(--key-rim);
+  --edge: var(--key-edge);
+  --glint: var(--key-glint);
+  --depth: 2px;
+  --shade: 0 4px 7px var(--key-shadow);
+  --surface: inset 0 2px 0 var(--glint), inset 0 -2px 3px #1f100620;
+  background: var(--face);
+  color: var(--ink-color);
+  border-color: var(--rim);
+  box-shadow: inset 0 0 0 1px var(--rim), var(--surface),
+    0 var(--depth) 0 var(--edge), var(--shade);
+  font-weight: 600;
+  transition: box-shadow 140ms ease, translate 140ms ease, border-color 140ms ease;
+  -webkit-tap-highlight-color: transparent;
+
+  &:is(.court-topbar-icon, .court-network-button, .court-mobile-menu-button,
+    .item-tools button, .royal-nft-nav-actions button, .royal-view-toggle button,
+    .market-view-toggle button, .discover-chain-pills button, .trait-switch) {
+    --depth: 1px;
+    --shade: 0 2px 4px var(--key-shadow);
+    --surface: inset 0 2px 0 var(--glint);
+    --rim: color-mix(in srgb, var(--key-rim) 66%, transparent);
+  }
+
+  &:is([data-aura-primary], .royal-primary, .royal-primary-button, .wallet-button,
+    .nft-card-buy-now, .profile-listing-primary, .market-apply, .hoj-cart-checkout,
+    .cart-buy, .batch-checkout, .astrals-discover-action, .hoj-cart-empty a,
+    .royal-nft-actions > button:first-child:not(.royal-secondary-action),
+    .hoj-proceeds-actions > button:first-child, .hoj-proceeds-connect button,
+    button[type="submit"], button[aria-pressed="true"], button.active) {
+    --face: linear-gradient(115deg,transparent 12%,#fff8d865 31%,transparent 50%),
+      linear-gradient(180deg,#fff0bf,#efc97f 45%,#e6b664 55%,#f5d593);
+    --ink-color: #2c1906;
+    --rim: #c49649;
+    --edge: #8e5f23;
+    --glint: #fff7d9;
+    text-shadow: 0 1px #fff5cd85;
+  }
+
+  &:is(.delist-button, .wrong-network) {
+    --face: linear-gradient(#ffe9de,#f1bdac);
+    --ink-color: #622017;
+    --rim: #bf7661;
+    --edge: #823d2e;
+  }
+
+  @media (hover:hover) {
+    &:hover:not(:disabled,[aria-disabled="true"]) {
+      --rim: #d8ae61;
+      --depth: 3px;
+      --shade: 0 6px 12px var(--key-shadow), 0 0 12px #dca74422;
+      translate: 0 -1px;
+    }
+  }
+  &:active:not(:disabled,[aria-disabled="true"]) {
+    --surface: inset 0 3px 6px #28140547, inset 0 -1px 0 var(--glint);
+    --shade: 0 1px 2px var(--key-shadow);
+    --depth: 0px;
+    translate: 0 2px;
+    transition-duration: 55ms;
+  }
+  &:is(:focus-visible,:has(input:focus-visible)) {
+    outline: 2px solid var(--key-focus);
+    outline-offset: 4px;
+  }
+  &:is(button, a, label):is(:disabled, [aria-disabled="true"], :has(input:disabled)) {
+    background: var(--key-face);
+    color: var(--key-ink);
+    border-color: var(--key-rim);
+    text-shadow: none;
+    box-shadow: inset 0 0 0 1px var(--rim);
+    opacity: .68;
+    cursor: not-allowed;
+    transform: none;
+    translate: none;
+  }
+  @media (prefers-reduced-motion:reduce) {
+    &, &:hover, &:active { transition: none; translate: none; transform: none; }
+  }
+  @media (forced-colors:active) {
+    background: ButtonFace;
+    color: ButtonText;
+    outline: 1px solid ButtonText;
+    text-shadow: none;
+  }
+}

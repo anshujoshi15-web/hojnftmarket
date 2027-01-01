@@ -202,31 +202,20 @@ function ShareDialog({card,close}:{card:Card;close:()=>void}) {
     onCancel={close} onClick={e=>{if(e.target===ref.current)close();}}>
     <div className={styles.content}>
       <header><h2 id="share-title">Share card</h2><button aria-label="Close share card" onClick={close}><X size={19}/></button></header>
-      {preview?<div className={styles.stage} onPointerMove={e=>{
-        if(e.pointerType==="touch")return;
-        const el=e.currentTarget,rect=el.getBoundingClientRect();
-        const x=(e.clientX-rect.left)/rect.width,y=(e.clientY-rect.top)/rect.height;
-        el.style.setProperty("--yaw",(x-.5)*22+"deg");
-        el.style.setProperty("--pitch",(.5-y)*18+"deg");
-        el.style.setProperty("--light",x*100+"% "+y*100+"%");
-      }} onPointerLeave={e=>{
-        for(const key of ["--yaw","--pitch","--light"])e.currentTarget.style.removeProperty(key);
-      }}>
-        <div className={styles.foil}><img src={preview.url} alt={card.title+" square AURA share card"}/></div>
-      </div>:<div className={styles.loading}>{status || (card.checking?"Checking listing price…":"Preparing your card…")}</div>}
+      {preview?<img src={preview.url} alt={card.title+" square AURA share card"}/>:<div className={styles.loading}>{status || (card.checking?"Checking listing price…":"Preparing your card…")}</div>}
       <label className={styles.caption}>Post caption
         <textarea rows={4} value={caption} maxLength={220} onChange={e=>setDraft(e.target.value)}/>
       </label>
       <div className={styles.actions}>
-        <button className={styles.pair} disabled={!short||card.checking} onClick={()=>void share()}><Share2 size={16}/>Share post</button>
+        <button data-aura-primary className={styles.pair} disabled={!short||card.checking} onClick={()=>void share()}><Share2 size={16}/>Share post</button>
         <button disabled={!short||card.checking} onClick={()=>void copyPost()}><Copy size={16}/>Copy post</button>
         {draft!==undefined&&<button onClick={()=>setDraft(undefined)}>Reset caption</button>}
       </div>
-      {short&&!card.checking&&<div className={styles.actions}>{targets.map(([label,href])=><a key={label} href={href} target="_blank" rel="noopener noreferrer">{label} ↗</a>)}</div>}
+      {short&&!card.checking&&<div className={styles.actions}>{targets.map(([label,href])=><a data-aura-button key={label} href={href} target="_blank" rel="noopener noreferrer">{label} ↗</a>)}</div>}
       <small>The AURA link adds one card where previews are supported. For Facebook, copy the post first.</small>
       <div className={styles.permalink}>{short?<a href={link} title={link}>{short.title}</a>:failed?<button onClick={()=>regenerate(n=>n+1)}>Retry short link</button>:"Creating short link…"}</div>
       <div className={styles.actions}>
-        {preview&&<a download={preview.file.name} href={preview.url}><Download size={16}/>Save image</a>}
+        {preview&&<a data-aura-button download={preview.file.name} href={preview.url}><Download size={16}/>Save image</a>}
         <button disabled={!preview} onClick={()=>void copy(true)}><Picture size={16}/>Copy image</button>
         <button disabled={!short} onClick={()=>void copy(false)}><Copy size={16}/>Copy link</button>
 

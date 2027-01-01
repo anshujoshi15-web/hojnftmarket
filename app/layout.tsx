@@ -5,6 +5,7 @@ import "./responsive.css";
 import "./aura-brand.css";
 import "./aura-theme.css";
 import "./item-viewer.css";
+import "./buttons.css";
 import { Web3Provider } from "./web3-provider";
 import { GlobalFooter, GlobalHeader } from "./site-chrome";
 

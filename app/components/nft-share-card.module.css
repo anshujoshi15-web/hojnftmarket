@@ -24,20 +24,8 @@
 .content button.pair { width:100%; font-weight:600; }
 .permalink { margin:10px 0; font:12px/1.4 monospace; overflow-wrap:anywhere; user-select:all; }
 .content small { display:block; margin:0 0 10px; line-height:1.4; }
-.stage { width:min(94%,43dvh); margin:15px auto 24px; perspective:900px; }
-.foil { position:relative; border-radius:9px; transform-style:preserve-3d;
-  transform:rotateX(var(--pitch,4deg)) rotateY(var(--yaw,-7deg));
-  transition:transform .18s ease-out;
-  box-shadow:1px 1px #fff3bf,2px 2px #c38c48,3px 3px #744621,4px 4px #dfae61,5px 5px #573615,9px 17px 26px #0007; }
-.foil img { width:100%; margin:0; }
-.foil::after { content:""; position:absolute; inset:0; pointer-events:none; border-radius:inherit;
-  background:radial-gradient(circle at var(--light,18% 8%),#fff6d438,transparent 42%); mix-blend-mode:screen; }
 .caption { display:block; text-align:left; font-size:13px; }
 .caption textarea { display:block; box-sizing:border-box; width:100%; margin:6px 0 10px; padding:10px 12px;
   font:400 16px/1.35 system-ui; color:inherit; background:var(--aura-control); border:1px solid var(--aura-border); border-radius:12px; resize:vertical; }
 .actions button.pair { width:auto; }
 .actions + .actions,.actions + small { margin-top:10px; }
-@media (prefers-reduced-motion:reduce) {
-  .foil { transition:none; transform:none; }
-  .foil::after { display:none; }
-}
