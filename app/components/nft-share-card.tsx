@@ -5,9 +5,11 @@ import { createPortal } from "react-dom";
 import { Copy, Download, Image as Picture, Share2, X } from "lucide-react";
 import { directIpfsImageUrl } from "../../lib/nft-media";
 import { royalFrame, cardTitle } from "../../lib/royal-card";
+import { nftCaption } from "../../lib/nft-caption";
 import styles from "./nft-share-card.module.css";
 
 type Card = {
+  traits?: {type:string;value:string}[];
   title: string; collection?: string | null; network: string; token: string;
   image?: string | null; video?: string | null; fallback: string;
   checking?: boolean; edition?: boolean; sale?: string; floor?: string; listing?: string; complete: boolean; legacy: boolean;
@@ -165,7 +167,14 @@ function ShareDialog({card,close}:{card:Card;close:()=>void}) {
     return ()=>controller.abort();
   },[card.fallback,card.legacy,generation]);
   const link=short?"https://aura.thehouseofjoshi.com/s/"+short.slug:"";
-  const url=encodeURIComponent(link),text=encodeURIComponent((short?.title||card.title)+" · AURA by Joshi");
+  const [draft,setDraft]=useState<string>();
+  const caption=draft ?? nftCaption(card);
+  const post=[caption.trim(),link].filter(Boolean).join("\n");
+  const url=encodeURIComponent(link),text=encodeURIComponent(caption.trim());
+  async function copyPost(){
+    try { await navigator.clipboard.writeText(post); setStatus("Post and link copied."); }
+    catch { setStatus("Select the caption and copy the link below."); }
+  }
   const targets=[
     ["X",`https://x.com/intent/tweet?text=${text}&url=${url}`],
     ["Telegram",`https://t.me/share/url?url=${url}&text=${text}`],
@@ -183,18 +192,38 @@ function ShareDialog({card,close}:{card:Card;close:()=>void}) {
     if(!short)return;
     try {
       if(navigator.share){
-        await navigator.share({title:short.title,url:link});
+        await navigator.share({title:short.title,text:caption.trim(),url:link});
         return;
       }
     } catch(error){if((error as Error).name==="AbortError")return;}
-    await copy(false);
+    await copyPost();
   }
   return <dialog ref={ref} className={styles.dialog} aria-labelledby="share-title"
     onCancel={close} onClick={e=>{if(e.target===ref.current)close();}}>
     <div className={styles.content}>
       <header><h2 id="share-title">Share card</h2><button aria-label="Close share card" onClick={close}><X size={19}/></button></header>
-      {preview?<img src={preview.url} alt={card.title+" square AURA share card"}/>:<div className={styles.loading}>{status || (card.checking?"Checking listing price…":"Preparing your card…")}</div>}
-      <button className={styles.pair} disabled={!short} onClick={()=>void share()}><Share2 size={16}/>Share NFT link</button>
+      {preview?<div className={styles.stage} onPointerMove={e=>{
+        if(e.pointerType==="touch")return;
+        const el=e.currentTarget,rect=el.getBoundingClientRect();
+        const x=(e.clientX-rect.left)/rect.width,y=(e.clientY-rect.top)/rect.height;
+        el.style.setProperty("--yaw",(x-.5)*22+"deg");
+        el.style.setProperty("--pitch",(.5-y)*18+"deg");
+        el.style.setProperty("--light",x*100+"% "+y*100+"%");
+      }} onPointerLeave={e=>{
+        for(const key of ["--yaw","--pitch","--light"])e.currentTarget.style.removeProperty(key);
+      }}>
+        <div className={styles.foil}><img src={preview.url} alt={card.title+" square AURA share card"}/></div>
+      </div>:<div className={styles.loading}>{status || (card.checking?"Checking listing price…":"Preparing your card…")}</div>}
+      <label className={styles.caption}>Post caption
+        <textarea rows={4} value={caption} maxLength={220} onChange={e=>setDraft(e.target.value)}/>
+      </label>
+      <div className={styles.actions}>
+        <button className={styles.pair} disabled={!short||card.checking} onClick={()=>void share()}><Share2 size={16}/>Share post</button>
+        <button disabled={!short||card.checking} onClick={()=>void copyPost()}><Copy size={16}/>Copy post</button>
+        {draft!==undefined&&<button onClick={()=>setDraft(undefined)}>Reset caption</button>}
+      </div>
+      {short&&!card.checking&&<div className={styles.actions}>{targets.map(([label,href])=><a key={label} href={href} target="_blank" rel="noopener noreferrer">{label} ↗</a>)}</div>}
+      <small>The AURA link adds one card where previews are supported. For Facebook, copy the post first.</small>
       <div className={styles.permalink}>{short?<a href={link} title={link}>{short.title}</a>:failed?<button onClick={()=>regenerate(n=>n+1)}>Retry short link</button>:"Creating short link…"}</div>
       <div className={styles.actions}>
         {preview&&<a download={preview.file.name} href={preview.url}><Download size={16}/>Save image</a>}
@@ -202,11 +231,8 @@ function ShareDialog({card,close}:{card:Card;close:()=>void}) {
         <button disabled={!short} onClick={()=>void copy(false)}><Copy size={16}/>Copy link</button>
 
       </div>
-      <div role="status">{preview && status}</div>
+      <div role="status">{status}</div>
       {(!preview&&status)&&<button onClick={()=>retry(i=>i+1)}>Retry artwork</button>}
-      <p>Share on social</p>
-      <small>Paste the link once. Apps that support previews show the card automatically.</small>
-      {short && <div className={styles.actions}>{targets.map(([label,href])=><a key={label} href={href} target="_blank" rel="noopener noreferrer">{label} ↗</a>)}</div>}
     </div>
   </dialog>;
 }

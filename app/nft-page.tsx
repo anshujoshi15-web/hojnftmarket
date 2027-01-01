@@ -431,7 +431,7 @@ export function NftPage({chainId,contract,tokenId,returnTo="/market",legacy=fals
           <div className="item-tools">
         <NftShareCard key={configKey+contract+tokenId}
           title={nftDisplayName(nft?.name,nft?.collection,tokenId)} collection={nft?.collection}
-          network={chain.name} token={displayTokenId} legacy={false}
+          network={chain.name} token={displayTokenId} legacy={false} traits={nft?.traits}
           image={nft?.imageUrl} video={nft?.videoUrl}
           fallback={`/api/nft-image?chainId=${marketChainId}&contract=${contract}&tokenId=${tokenId}`}
           sale={lastSale?.price ? formatEther(BigInt(lastSale.price))+" "+chain.currency : undefined}
