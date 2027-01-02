@@ -118,3 +118,96 @@ body :is(.aura-page-frame, .court-topbar, .court-mobile-menu, .court-footer,
     text-shadow: none;
   }
 }
+
+/* Keep touch targets independent of desktop label widths and hover styles. */
+@media (max-width: 760px), (pointer: coarse) {
+  body :is(.court-topbar, .aura-page-frame, #item-viewer, .profile-listing-dialog, dialog)
+  :is(.wallet-button, .royal-primary-button, .royal-secondary-button, .royal-primary,
+    .nft-card-buy-now, .market-visible-actions > *, .aura-profile-card-actions > *,
+    .market-cart-button, .market-apply, .profile-listing-primary, .hoj-cart-checkout,
+    .royal-nft-actions > :is(button,a), .royal-modal-actions > button,
+    .profile-listing-dialog footer button, .batch-checkout, .cart-buy, [data-aura-button],
+    [data-aura-primary], .discover-chain-pills button, .aura-profile-chips button) {
+    box-sizing: border-box;
+    min-height: 44px;
+    height: auto;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
+    text-align: center;
+    justify-content: center;
+    align-items: center;
+    touch-action: manipulation;
+  }
+  #item-viewer .item-tools { gap: 6px; flex-wrap: nowrap; }
+  #item-viewer .item-tools button,
+  #item-viewer .royal-nft-nav :is(.royal-nft-gallery-back,.royal-nft-gallery-next,.royal-nft-gallery-close) {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    padding: 0;
+    place-content: center;
+  }
+  #item-viewer .royal-nft-gallery-nav { grid-template-columns: 44px minmax(0,1fr) 44px; }
+}
+
+@media (max-width: 620px) {
+  .court-topbar .court-topbar-actions { flex: 1 1 auto; min-width: 0; justify-content: flex-end; gap: 6px; }
+  .court-topbar .court-topbar-brand { flex: 0 0 auto; }
+  .court-topbar .court-cart-wrap { flex: 0 0 44px; }
+  body .court-topbar .court-topbar-actions .wallet-button {
+    min-width: 0;
+    max-width: 136px;
+    flex: 0 1 auto;
+    padding: 6px 8px;
+    font-size: 12px;
+    text-transform: none;
+    gap: 4px;
+  }
+  .court-topbar .wallet-button svg { flex: none; }
+  body .aura-page-frame :is(.nft-card-buy-now, .market-visible-actions > :is(button,a),
+    .aura-profile-card-actions > :is(button,a)) {
+    min-width: 0;
+    padding: 8px 6px;
+    font-size: 13px;
+    letter-spacing: normal;
+  }
+  .royal-portal-market .market-visible-actions,
+  .aura-profile-page .aura-profile-card-actions { gap: 9px; padding-bottom: 5px; }
+  .royal-portal-market .market-visible-actions > :is(button,a):not(.nft-card-buy-now),
+  .aura-profile-page .aura-profile-card-actions > :is(button,a) { flex: 1 1 94px; }
+  .court-topbar-actions :is(.court-network-button.symbol-only, .court-mobile-menu-button, .court-header-cart) {
+    border-radius: 11px;
+  }
+  #item-viewer .royal-nft-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  #item-viewer .royal-nft-actions > :is(button,a) {
+    grid-column: auto;
+    min-width: 0;
+    width: 100%;
+    padding-inline: 6px;
+    background: var(--face);
+    color: var(--ink-color);
+  }
+  #item-viewer .royal-nft-actions > :is(button,a):first-child,
+  #item-viewer .royal-nft-actions > :is(button,a):last-child:nth-child(even) {
+    grid-column: 1 / -1;
+  }
+  .royal-modal-actions, .profile-listing-dialog footer { flex-wrap: wrap; gap: 10px; }
+  .royal-modal-actions > button, .profile-listing-dialog footer button {
+    min-width: 0;
+    flex: 1 1 120px;
+  }
+}
+@media (max-width: 600px) {
+  #item-viewer .royal-nft-header h1 { padding-right: 104px; min-height: 46px; overflow-wrap: anywhere; }
+}
+@media (max-width: 360px) {
+  .court-topbar .aura-brand-lockup { width: 42px; }
+  .court-topbar .wallet-button svg { display: none; }
+  #item-viewer .royal-nft-actions { grid-template-columns: minmax(0, 1fr); }
+}
